@@ -1,0 +1,190 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -98,6 +98,12 @@
+ -r --range <range>
+         Print versions that match the specified range.
+ 
++--max
++        Print only the highest of the versions that would be printed.
++
++--min
++        Print only the lowest of the versions that would be printed.
++
+ -i --increment [<level>]
+         Increment a version by the specified level.  Level can
+         be one of: major, minor, patch, premajor, preminor,
+diff --git a/bin/semver.js b/bin/semver.js
+--- a/bin/semver.js
++++ b/bin/semver.js
+@@ -32,6 +32,8 @@
+ 
+ let reverse = false
+ 
++let pick = null
++
+ let options = {}
+ 
+ const main = () => {
+@@ -73,6 +75,12 @@
+       case '-r': case '--range':
+         range.push(argv.shift())
+         break
++      case '--max':
++        pick = 'max'
++        break
++      case '--min':
++        pick = 'min'
++        break
+       case '-n':
+         identifierBase = argv.shift()
+         if (identifierBase === 'false') {
+@@ -126,6 +134,10 @@
+       return fail()
+     }
+   }
++  if (pick) {
++    const ascending = versions.sort((a, b) => semver.compare(a, b, options))
++    versions = [pick === 'max' ? ascending[ascending.length - 1] : ascending[0]]
++  }
+   versions
+     .sort((a, b) => semver[reverse ? 'rcompare' : 'compare'](a, b, options))
+     .map(v => semver.clean(v, options))
+@@ -152,6 +164,12 @@
+ Options:
+ -r --range <range>
+         Print versions that match the specified range.
++
++--max
++        Print only the highest of the versions that would be printed.
++
++--min
++        Print only the lowest of the versions that would be printed.
+ 
+ -i --increment [<level>]
+         Increment a version by the specified level.  Level can
+diff --git a/tap-snapshots/test/bin/semver.js.test.cjs b/tap-snapshots/test/bin/semver.js.test.cjs
+--- a/tap-snapshots/test/bin/semver.js.test.cjs
++++ b/tap-snapshots/test/bin/semver.js.test.cjs
+@@ -67,6 +67,12 @@
+     -r --range <range>
+             Print versions that match the specified range.
+     
++    --max
++            Print only the highest of the versions that would be printed.
++    
++    --min
++            Print only the lowest of the versions that would be printed.
++    
+     -i --increment [<level>]
+             Increment a version by the specified level.  Level can
+             be one of: major, minor, patch, premajor, preminor,
+@@ -128,6 +134,12 @@
+     -r --range <range>
+             Print versions that match the specified range.
+     
++    --max
++            Print only the highest of the versions that would be printed.
++    
++    --min
++            Print only the lowest of the versions that would be printed.
++    
+     -i --increment [<level>]
+             Increment a version by the specified level.  Level can
+             be one of: major, minor, patch, premajor, preminor,
+@@ -189,6 +201,12 @@
+     -r --range <range>
+             Print versions that match the specified range.
+     
++    --max
++            Print only the highest of the versions that would be printed.
++    
++    --min
++            Print only the lowest of the versions that would be printed.
++    
+     -i --increment [<level>]
+             Increment a version by the specified level.  Level can
+             be one of: major, minor, patch, premajor, preminor,
+@@ -250,6 +268,12 @@
+     -r --range <range>
+             Print versions that match the specified range.
+     
++    --max
++            Print only the highest of the versions that would be printed.
++    
++    --min
++            Print only the lowest of the versions that would be printed.
++    
+     -i --increment [<level>]
+             Increment a version by the specified level.  Level can
+             be one of: major, minor, patch, premajor, preminor,
+@@ -371,6 +395,51 @@
+   "code": 0,
+   "err": "",
+   "out": "1.0.0\\n",
++  "signal": null,
++}
++`
++
++exports[`test/bin/semver.js TAP picking one version > 1.2.3 3.2.1 -r 4.x --max 1`] = `
++Object {
++  "code": 1,
++  "err": "",
++  "out": "",
++  "signal": null,
++}
++`
++
++exports[`test/bin/semver.js TAP picking one version > 1.2.3 3.2.1 2.3.4 --max -rv 1`] = `
++Object {
++  "code": 0,
++  "err": "",
++  "out": "3.2.1\\n",
++  "signal": null,
++}
++`
++
++exports[`test/bin/semver.js TAP picking one version > 1.2.3 3.2.1 2.3.4 --max 1`] = `
++Object {
++  "code": 0,
++  "err": "",
++  "out": "3.2.1\\n",
++  "signal": null,
++}
++`
++
++exports[`test/bin/semver.js TAP picking one version > 1.2.3 3.2.1 2.3.4 --min 1`] = `
++Object {
++  "code": 0,
++  "err": "",
++  "out": "1.2.3\\n",
++  "signal": null,
++}
++`
++
++exports[`test/bin/semver.js TAP picking one version > 1.2.3 3.2.1 2.3.4 2.3.5 -r 2.x --max 1`] = `
++Object {
++  "code": 0,
++  "err": "",
++  "out": "2.3.5\\n",
+   "signal": null,
+ }
+ `
+diff --git a/test/bin/semver.js b/test/bin/semver.js
+--- a/test/bin/semver.js
++++ b/test/bin/semver.js
+@@ -60,6 +60,14 @@
+   ['1.2.3', '3.2.1', '-r', '2.x'],
+ ].map(args => t.resolveMatchSnapshot(run(args), args.join(' ')))))
+ 
++t.test('picking one version', t => Promise.all([
++  ['1.2.3', '3.2.1', '2.3.4', '--max'],
++  ['1.2.3', '3.2.1', '2.3.4', '--min'],
++  ['1.2.3', '3.2.1', '2.3.4', '2.3.5', '-r', '2.x', '--max'],
++  ['1.2.3', '3.2.1', '2.3.4', '--max', '-rv'],
++  ['1.2.3', '3.2.1', '-r', '4.x', '--max'],
++].map(args => t.resolveMatchSnapshot(run(args), args.join(' ')))))
++
+ t.test('coercing', t => Promise.all([
+   ['1.2.3.4.5.6', '-c'],
+   ['1.2.3.4.5.6', '-c', '--rtl'],

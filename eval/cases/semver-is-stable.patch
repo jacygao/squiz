@@ -1,0 +1,82 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -50,6 +50,7 @@
+ const semverMinor = require('semver/functions/minor')
+ const semverPatch = require('semver/functions/patch')
+ const semverPrerelease = require('semver/functions/prerelease')
++const semverIsStable = require('semver/functions/is-stable')
+ const semverCompare = require('semver/functions/compare')
+ const semverRcompare = require('semver/functions/rcompare')
+ const semverCompareLoose = require('semver/functions/compare-loose')
+@@ -450,6 +451,9 @@
+     is the base to be used for the `prerelease` identifier.
+ * `prerelease(v)`: Returns an array of prerelease components, or null
+   if none exist. Example: `prerelease('1.2.3-alpha.1') -> ['alpha', 1]`
++* `isStable(v)`: Return true if the version is valid and has no prerelease
++  components, and false otherwise. Unlike `!prerelease(v)`, it is false for a
++  string that is not a valid version.
+ * `major(v)`: Return the major version number.
+ * `minor(v)`: Return the minor version number.
+ * `patch(v)`: Return the patch version number.
+diff --git a/functions/is-stable.js b/functions/is-stable.js
+new file mode 100644
+--- /dev/null
++++ b/functions/is-stable.js
+@@ -0,0 +1,8 @@
++'use strict'
++
++const parse = require('./parse')
++const isStable = (version) => {
++  const parsed = parse(version)
++  return parsed !== null && parsed.prerelease.length === 0
++}
++module.exports = isStable
+diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -14,6 +14,7 @@
+ const minor = require('./functions/minor')
+ const patch = require('./functions/patch')
+ const prerelease = require('./functions/prerelease')
++const isStable = require('./functions/is-stable')
+ const compare = require('./functions/compare')
+ const rcompare = require('./functions/rcompare')
+ const compareLoose = require('./functions/compare-loose')
+@@ -53,6 +54,7 @@
+   minor,
+   patch,
+   prerelease,
++  isStable,
+   compare,
+   rcompare,
+   compareLoose,
+diff --git a/test/functions/is-stable.js b/test/functions/is-stable.js
+new file mode 100644
+--- /dev/null
++++ b/test/functions/is-stable.js
+@@ -0,0 +1,24 @@
++'use strict'
++
++const { test } = require('tap')
++const isStable = require('../../functions/is-stable')
++const { SemVer } = require('../../')
++
++test('isStable', (t) => {
++  // [expected, version]
++  [
++    [true, '1.2.3'],
++    [true, 'v1.2.3'],
++    [true, '1.2.3+build.5'],
++    [true, new SemVer('2.0.0')],
++    [false, '1.2.3-alpha.1'],
++    [false, '0.6.1-1'],
++    [false, new SemVer('2.0.0-rc.1')],
++    [false, 'invalid version'],
++    [false, '~2.0.0'],
++    [false, null],
++  ].forEach(([expected, version]) => {
++    t.equal(isStable(version), expected, `isStable(${version})`)
++  })
++  t.end()
++})

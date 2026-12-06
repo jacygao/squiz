@@ -9,7 +9,8 @@
  * grant every round has, thinking `medium`, 900 seconds, in a snapshot of the
  * change's head made as a round makes it, handed the list of the files the
  * change touches, its description and no threads. `MEASURE_PROMPT=tool` leaves
- * the list out, so the reviewer finds the files through `git_diff` alone. The model is handed to the round directly, as the
+ * the list out, so the reviewer finds the files through `git_diff` alone.
+ * `MEASURE_PROMPT=intent` appends the case's acceptance criteria. The model is handed to the round directly, as the
  * round host hands it over, so nothing here reads `.squiz.json`.
  *
  * The reviewer's CLI must be on `PATH` and signed in, and each run spends real
@@ -38,6 +39,7 @@ import { runRound } from "../src/reviewers/round.ts";
 import { addSnapshot, removeSnapshot } from "../src/worktree/snapshot.ts";
 import { prepareCase } from "./case-repository.ts";
 import { cases } from "./cases.ts";
+import { withCriteria } from "./criteria.ts";
 import { shimScript } from "./shim.ts";
 import { summarise, type Run } from "./summary.ts";
 
@@ -131,7 +133,10 @@ if (listed.failed) {
   console.error(listed.text);
   process.exit(1);
 }
-const prompt = composePrompt({ change, changes: listed.text, threads: [] });
+const composed = composePrompt({ change, changes: listed.text, threads: [] });
+const variant = process.env["MEASURE_PROMPT"];
+const prompt =
+  variant === "tool" ? withoutTheList(composed) : variant === "intent" ? withCriteria(composed, measured.criteria) : composed;
 
 const started = Date.now();
 const round = await runRound(
@@ -139,7 +144,7 @@ const round = await runRound(
   {
     directory: tree,
     charterFile,
-    prompt: process.env["MEASURE_PROMPT"] === "tool" ? withoutTheList(prompt) : prompt,
+    prompt,
     sessionDirectory: join(own, "session"),
     promptFile: join(own, "prompt.md"),
     reportsFile: join(own, "reports.jsonl"),
