@@ -1,0 +1,59 @@
+diff --git a/bin/main.js b/bin/main.js
+--- a/bin/main.js
++++ b/bin/main.js
+@@ -157,7 +157,7 @@
+         return string;
+       }
+       if (input) {
+-        return await readFile(input, 'utf8');
++        return input === '-' ? await getStdin() : await readFile(input, 'utf8');
+       }
+       if (files.length > 0) {
+         return await readFile(files.pop(), 'utf8');
+diff --git a/man/marked.1.md b/man/marked.1.md
+--- a/man/marked.1.md
++++ b/man/marked.1.md
+@@ -34,7 +34,7 @@
+ 
+ * -i, --input [input file]
+ Specify file input, otherwise use last argument as input file.
+-If no input file is specified, read from stdin.
++If no input file is specified, or the input file is `-`, read from stdin.
+ 
+ * -s, --string [markdown string]
+ Specify string input instead of a file.
+diff --git a/test/unit/bin.test.js b/test/unit/bin.test.js
+--- a/test/unit/bin.test.js
++++ b/test/unit/bin.test.js
+@@ -156,6 +156,18 @@
+       stdin: '# test\n',
+       stdout: '<h1>test</h1>',
+     }));
++
++    it('reads from stdin when the input is -', testInput({
++      args: ['-i', '-'],
++      stdin: '# test\n',
++      stdout: '<h1>test</h1>',
++    }));
++
++    it('reads from stdin when --input is -', testInput({
++      args: ['--input', '-'],
++      stdin: '# test\n',
++      stdout: '<h1>test</h1>',
++    }));
+   });
+ });
+ 
+@@ -173,6 +185,12 @@
+   it('input', execMarked({
+     args: `-i ${fixturePath('bin-input.md')}`,
+     stdout: '<h1>file</h1>',
++  }));
++
++  it('input from stdin', execMarked({
++    stdin: '# test',
++    args: '-i -',
++    stdout: '<h1>test</h1>',
+   }));
+ 
+   it('input file positional', execMarked({

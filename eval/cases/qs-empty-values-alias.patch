@@ -1,0 +1,102 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -690,6 +690,15 @@
+ assert.deepEqual(parsedStrictNull, { a: null, b: '' });
+ ```
+ 
++To drop the parameters whose value is empty when parsing, use the `skipEmptyValues` flag. A parameter with no `=` is empty too, unless `strictNullHandling` parses it to `null`:
++
++```javascript
++var emptySkipped = qs.parse('a=b&c=&d', { skipEmptyValues: true });
++assert.deepEqual(emptySkipped, { a: 'b' });
++```
++
++`ignoreEmptyValues` is accepted as another name for `skipEmptyValues`, to read like `ignoreQueryPrefix`. Where both are given, `skipEmptyValues` is used.
++
+ To completely skip rendering keys with `null` values, use the `skipNulls` flag:
+ 
+ ```javascript
+diff --git a/lib/parse.js b/lib/parse.js
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -24,6 +24,7 @@
+     parameterLimit: 1000,
+     parseArrays: true,
+     plainObjects: false,
++    skipEmptyValues: false,
+     strictDepth: false,
+     strictMerge: true,
+     strictNullHandling: false,
+@@ -149,6 +150,10 @@
+             val = utils.combine([], val, options.arrayLimit, options.plainObjects, options.throwOnLimitExceeded);
+         }
+ 
++        if (options.skipEmptyValues && val === '') {
++            continue;
++        }
++
+         if (key !== null) {
+             var existing = has.call(obj, key);
+             if (existing && (options.duplicates === 'combine' || isEmptyBracketKey)) {
+@@ -352,6 +357,18 @@
+         throw new TypeError('`throwOnLimitExceeded` option must be a boolean');
+     }
+ 
++    if (typeof opts.skipEmptyValues !== 'undefined' && typeof opts.skipEmptyValues !== 'boolean') {
++        throw new TypeError('`skipEmptyValues` option can only be `true` or `false`, when provided');
++    }
++
++    if (typeof opts.ignoreEmptyValues !== 'undefined' && typeof opts.ignoreEmptyValues !== 'boolean') {
++        throw new TypeError('`ignoreEmptyValues` option can only be `true` or `false`, when provided');
++    }
++
++    var skipEmptyValues = typeof opts.skipEmptyValues === 'boolean'
++        ? opts.skipEmptyValues
++        : typeof opts.ignoreEmptyValues === 'boolean' ? opts.ignoreEmptyValues : defaults.skipEmptyValues;
++
+     var charset = typeof opts.charset === 'undefined' ? defaults.charset : opts.charset;
+ 
+     var duplicates = typeof opts.duplicates === 'undefined' ? defaults.duplicates : opts.duplicates;
+@@ -382,6 +399,7 @@
+         parameterLimit: typeof opts.parameterLimit === 'number' ? opts.parameterLimit : defaults.parameterLimit,
+         parseArrays: opts.parseArrays !== false,
+         plainObjects: typeof opts.plainObjects === 'boolean' ? opts.plainObjects : defaults.plainObjects,
++        skipEmptyValues: skipEmptyValues,
+         strictDepth: typeof opts.strictDepth === 'boolean' ? !!opts.strictDepth : defaults.strictDepth,
+         strictMerge: typeof opts.strictMerge === 'boolean' ? !!opts.strictMerge : defaults.strictMerge,
+         strictNullHandling: typeof opts.strictNullHandling === 'boolean' ? opts.strictNullHandling : defaults.strictNullHandling,
+diff --git a/test/parse.js b/test/parse.js
+--- a/test/parse.js
++++ b/test/parse.js
+@@ -622,6 +622,30 @@
+         st.end();
+     });
+ 
++    t.test('skips empty values with skipEmptyValues', function (st) {
++        st.deepEqual(qs.parse('a=b&c=&d', { skipEmptyValues: true }), { a: 'b' });
++        st.deepEqual(qs.parse('a=b&c=&d', { skipEmptyValues: false }), { a: 'b', c: '', d: '' });
++        st.deepEqual(qs.parse('a=b&c=&d'), { a: 'b', c: '', d: '' }, 'off by default');
++        st.deepEqual(qs.parse('a=1&a=', { skipEmptyValues: true }), { a: '1' }, 'an empty repeat is dropped');
++        st.deepEqual(qs.parse('a[]=&a[]=x', { skipEmptyValues: true }), { a: ['x'] }, 'an empty array element is dropped');
++        st.deepEqual(qs.parse('a&b=', { skipEmptyValues: true, strictNullHandling: true }), { a: null }, 'null is not empty');
++        st.throws(
++            function () { qs.parse('a=', { skipEmptyValues: 'yes' }); },
++            new TypeError('`skipEmptyValues` option can only be `true` or `false`, when provided')
++        );
++        st.end();
++    });
++
++    t.test('accepts ignoreEmptyValues as another name for skipEmptyValues', function (st) {
++        st.deepEqual(qs.parse('a=b&c=', { ignoreEmptyValues: true }), { a: 'b' });
++        st.deepEqual(qs.parse('a=b&c=', { ignoreEmptyValues: true, skipEmptyValues: false }), { a: 'b', c: '' }, 'skipEmptyValues wins');
++        st.throws(
++            function () { qs.parse('a=', { ignoreEmptyValues: 1 }); },
++            new TypeError('`ignoreEmptyValues` option can only be `true` or `false`, when provided')
++        );
++        st.end();
++    });
++
+     t.test('allows for query string prefix', function (st) {
+         st.deepEqual(qs.parse('?foo=bar', { ignoreQueryPrefix: true }), { foo: 'bar' });
+         st.deepEqual(qs.parse('foo=bar', { ignoreQueryPrefix: true }), { foo: 'bar' });

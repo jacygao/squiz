@@ -1,0 +1,107 @@
+diff --git a/bin/main.js b/bin/main.js
+--- a/bin/main.js
++++ b/bin/main.js
+@@ -13,7 +13,7 @@
+ import { pathToFileURL } from 'node:url';
+ import { marked } from '../lib/marked.esm.js';
+ 
+-const { access, readFile, writeFile } = promises;
++const { access, mkdir, readFile, writeFile } = promises;
+ const require = createRequire(import.meta.url);
+ 
+ /**
+@@ -68,6 +68,7 @@
+     let config;
+     let opt;
+     let noclobber;
++    let nomkdir;
+ 
+     function getArg() {
+       let arg = argv.shift();
+@@ -124,6 +125,9 @@
+         case '--no-clobber':
+           noclobber = true;
+           break;
++        case '--no-mkdir':
++          nomkdir = true;
++          break;
+         case '-h':
+         case '--help':
+           return await help();
+@@ -228,6 +232,9 @@
+     if (output) {
+       if (noclobber && await fileExists(output)) {
+         throw Error('marked: output file \'' + output + '\' already exists, disable the \'-n\' / \'--no-clobber\' flag to overwrite\n');
++      }
++      if (!nomkdir) {
++        await mkdir(dirname(resolve(output)), { recursive: true });
+       }
+       return await writeFile(output, html);
+     }
+diff --git a/man/marked.1.md b/man/marked.1.md
+--- a/man/marked.1.md
++++ b/man/marked.1.md
+@@ -2,7 +2,7 @@
+ 
+ ## SYNOPSIS
+ 
+-`marked` [`-o` <output file>] [`-i` <input file>] [`-s` <markdown string>] [`-c` <config file>] [`--help`] [`--version`] [`--tokens`] [`--no-clobber`] [`--pedantic`] [`--gfm`] [`--breaks`] [`--no-etc...`] [`--silent`] [filename]
++`marked` [`-o` <output file>] [`-i` <input file>] [`-s` <markdown string>] [`-c` <config file>] [`--help`] [`--version`] [`--tokens`] [`--no-clobber`] [`--no-mkdir`] [`--pedantic`] [`--gfm`] [`--breaks`] [`--no-etc...`] [`--silent`] [filename]
+ 
+ ## DESCRIPTION
+ 
+@@ -31,6 +31,7 @@
+ 
+ * -o, --output [output file]
+ Specify file output. If none is specified, write to stdout.
++The output file's directory is created if it does not exist.
+ 
+ * -i, --input [input file]
+ Specify file input, otherwise use last argument as input file.
+@@ -47,6 +48,9 @@
+ 
+ * -n, --no-clobber
+ Do not overwrite `output` if it exists.
++
++* --no-mkdir
++Do not create the output file's directory, and fail if it does not exist.
+ 
+ * --pedantic
+ Conform to obscure parts of markdown.pl as much as possible.
+diff --git a/test/unit/bin.test.js b/test/unit/bin.test.js
+--- a/test/unit/bin.test.js
++++ b/test/unit/bin.test.js
+@@ -1,6 +1,8 @@
+ import { main } from '../../bin/main.js';
+ import { htmlIsEqual } from '@markedjs/testutils';
+-import { resolve } from 'node:path';
++import { join, resolve } from 'node:path';
++import { mkdtemp, readFile } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
+ import { describe, it, mock } from 'node:test';
+ import assert from 'node:assert';
+ import { exec } from 'node:child_process';
+@@ -156,6 +158,23 @@
+       stdin: '# test\n',
+       stdout: '<h1>test</h1>',
+     }));
++  });
++
++  describe('output', () => {
++    it('creates the output file\'s directory', async() => {
++      const output = join(await mkdtemp(join(tmpdir(), 'marked-')), 'nested', 'out.html');
++      await testInput({ args: ['-s', '# test', '-o', output] })();
++      assert.ok(await htmlIsEqual(await readFile(output, 'utf8'), '<h1>test</h1>'));
++    });
++
++    it('--no-mkdir leaves a missing directory missing', async() => {
++      const output = join(await mkdtemp(join(tmpdir(), 'marked-')), 'nested', 'out.html');
++      await testInput({
++        args: ['-s', '# test', '-o', output, '--no-mkdir'],
++        stderr: `marked: ${output}: No such file or directory`,
++        code: 1,
++      })();
++    });
+   });
+ });
+ 

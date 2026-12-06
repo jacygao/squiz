@@ -1,0 +1,66 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -199,7 +199,10 @@
+ assert.deepEqual(qs.parse('foo=bar&foo=baz', { duplicates: 'combine' }), { foo: ['bar', 'baz'] });
+ assert.deepEqual(qs.parse('foo=bar&foo=baz', { duplicates: 'first' }), { foo: 'bar' });
+ assert.deepEqual(qs.parse('foo=bar&foo=baz', { duplicates: 'last' }), { foo: 'baz' });
++assert.throws(function () { qs.parse('foo=bar&foo=baz', { duplicates: 'error' }); }, Error);
+ ```
++
++With `duplicates: 'error'`, `parse` throws on the first key it has already seen, for callers that treat a repeated parameter as an attack.
+ 
+ Note that keys with bracket notation (`[]`) always combine into arrays, regardless of the `duplicates` setting:
+ ```javascript
+diff --git a/lib/parse.js b/lib/parse.js
+--- a/lib/parse.js
++++ b/lib/parse.js
+@@ -151,6 +151,9 @@
+ 
+         if (key !== null) {
+             var existing = has.call(obj, key);
++            if (existing && options.duplicates === 'error' && !isEmptyBracketKey) {
++                throw new Error('Duplicate parameter in query string.');
++            }
+             if (existing && (options.duplicates === 'combine' || isEmptyBracketKey)) {
+                 obj[key] = utils.combine(
+                     obj[key],
+@@ -356,8 +359,8 @@
+ 
+     var duplicates = typeof opts.duplicates === 'undefined' ? defaults.duplicates : opts.duplicates;
+ 
+-    if (duplicates !== 'combine' && duplicates !== 'first' && duplicates !== 'last') {
+-        throw new TypeError('The duplicates option must be either combine, first, or last');
++    if (duplicates !== 'combine' && duplicates !== 'first' && duplicates !== 'last' && duplicates !== 'error') {
++        throw new TypeError('The duplicates option must be either combine, first, last, or error');
+     }
+ 
+     var allowDots = typeof opts.allowDots === 'undefined' ? opts.decodeDotInKeys === true ? true : defaults.allowDots : !!opts.allowDots;
+diff --git a/test/parse.js b/test/parse.js
+--- a/test/parse.js
++++ b/test/parse.js
+@@ -1869,6 +1869,24 @@
+         'duplicates: last'
+     );
+ 
++    t['throws'](
++        function () { qs.parse('foo=bar&foo=baz', { duplicates: 'error' }); },
++        new Error('Duplicate parameter in query string.'),
++        'duplicates: error'
++    );
++
++    t.deepEqual(
++        qs.parse('foo=bar&baz=qux', { duplicates: 'error' }),
++        { foo: 'bar', baz: 'qux' },
++        'duplicates: error, with no repeated key'
++    );
++
++    t.deepEqual(
++        qs.parse('b[]=1&b[]=2', { duplicates: 'error' }),
++        { b: ['1', '2'] },
++        'duplicates error: bracketed always combines'
++    );
++
+     t.test('bracket notation always combines regardless of duplicates', function (st) {
+         st.deepEqual(
+             qs.parse('a=1&a=2&b[]=1&b[]=2', { duplicates: 'last' }),
