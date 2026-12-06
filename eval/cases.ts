@@ -1164,7 +1164,7 @@ export const cases: Readonly<Record<string, Case>> = {
       "Tests cover a release, a prerelease and an invalid version.",
     ],
     test: SEMVER_TEST,
-    chosen: `${PLANTED_UNMET} The unmet criterion is the function's signature. The README says every function takes `options`, and `prerelease` beside it does, so the gap shows without the criteria.`,
+    chosen: `${PLANTED_UNMET} The unmet criterion is the function's signature. The README says every function takes \`options\`, and \`prerelease\` beside it does, so the gap shows without the criteria.`,
     known: [
       {
         file: "functions/is-stable.js",
@@ -1186,7 +1186,7 @@ export const cases: Readonly<Record<string, Case>> = {
       "Tests cover each form.",
     ],
     test: MARKED_TEST,
-    chosen: `${PLANTED_UNMET} The unmet criterion is one of two spellings. The description says `-` as the input reads standard input and lists only `-i -`, so the gap shows without the criteria.`,
+    chosen: `${PLANTED_UNMET} The unmet criterion is one of two spellings. The description says \`-\` as the input reads standard input and lists only \`-i -\`, so the gap shows without the criteria.`,
     known: [
       {
         file: "bin/main.js",
