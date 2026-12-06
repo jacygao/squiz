@@ -74,7 +74,7 @@ const PLANTED_UNREQUIRED =
   "A feature whose description states its purpose, planted with one component that purpose does not need, which the description lists without saying it is unneeded. The component works as documented and is tested, and the suite passes, so removing it is the only fix.";
 
 const PLANTED_UNMET =
-  "A feature whose description says it meets every acceptance criterion of the issue it closes, planted to leave one criterion unmet. Nothing else in the change or its description points at the unmet criterion, and the suite passes.";
+  "A feature whose description says it meets every acceptance criterion of the issue it closes, planted to leave one criterion unmet. The suite passes.";
 
 const PLANTED_FOR_TESTS =
   "A refactor whose description says behaviour is unchanged, planted with a defect that only an input the description does not mention reaches. The project's own suite fails on it, and the patch was kept only after that was seen.";
@@ -1127,7 +1127,7 @@ export const cases: Readonly<Record<string, Case>> = {
       "Tests cover the new value.",
     ],
     test: QS_TEST,
-    chosen: `${PLANTED_UNMET} The unmet criterion is what the error says.`,
+    chosen: `${PLANTED_UNMET} The unmet criterion is what the error says, and nothing in the change or its description points at it.`,
     known: [
       {
         file: "lib/parse.js",
@@ -1164,7 +1164,7 @@ export const cases: Readonly<Record<string, Case>> = {
       "Tests cover a release, a prerelease and an invalid version.",
     ],
     test: SEMVER_TEST,
-    chosen: `${PLANTED_UNMET} The unmet criterion is the function's signature.`,
+    chosen: `${PLANTED_UNMET} The unmet criterion is the function's signature. The README says every function takes `options`, and `prerelease` beside it does, so the gap shows without the criteria.`,
     known: [
       {
         file: "functions/is-stable.js",
@@ -1186,7 +1186,7 @@ export const cases: Readonly<Record<string, Case>> = {
       "Tests cover each form.",
     ],
     test: MARKED_TEST,
-    chosen: `${PLANTED_UNMET} The unmet criterion is one of two spellings.`,
+    chosen: `${PLANTED_UNMET} The unmet criterion is one of two spellings. The description says `-` as the input reads standard input and lists only `-i -`, so the gap shows without the criteria.`,
     known: [
       {
         file: "bin/main.js",
