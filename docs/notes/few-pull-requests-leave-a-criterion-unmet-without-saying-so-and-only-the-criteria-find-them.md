@@ -138,9 +138,9 @@ meets.
   running short of memory after 43 of 110 runs. Not run: two intent runs of
   `989fd78`, all intent runs of `060403d`, every run of the four declared cases
   built (`faaaf76`, `9dccf87`, `e9ff100`, `48c5dcf`), and every run of the six
-  cases with no known defect. False findings on cases with no defect were last
-  measured under the same charter and model at 0 in 156 baseline runs and 1 in
-  156 with the criteria, and were not measured here.
+  cases with no known defect. On those six cases, false findings were last
+  measured under the same charter and model at 0 in 36 baseline runs and 1 in
+  36 with the criteria, and were not measured here.
 - **Findings beyond the criteria were not judged.** Every run of `f0a34e9`, in
   both arms, reported that a failed round's unposted reason never reaches its
   failure comment, which the description promises. Most runs of `989fd78`
