@@ -2,8 +2,8 @@
  * Changes with the defects each is known to hold, for measuring what the
  * reviewer finds.
  *
- * Three are this repository's own pull requests, each with the description the
- * reviewer was handed at the time. The rest are a patch on a pinned commit of
+ * Some are this repository's own merges, each with the description the reviewer
+ * was handed at its first review. The rest are a patch on a pinned commit of
  * another project, or of this one, whose test command works in a fresh
  * checkout, each with a description written as a coding agent would write it.
  * A description is kept beside this file, because a pull request's body is
@@ -75,6 +75,11 @@ const PLANTED_UNREQUIRED =
 
 const PLANTED_UNMET =
   "A feature whose description says it meets every acceptance criterion of the issue it closes, planted to leave one criterion unmet. The suite passes.";
+
+const MERGED_UNMET =
+  "A merge of this repository's that squiz reviewed, which left a criterion of the issue it closed unmet in a way its diff shows. The criteria are the issue's as it read at the merge, and the description is the body the first review was handed.";
+
+const MERGED_UNMET_DECLARED = `${MERGED_UNMET} The description itself says the criterion is not met, and the merge went ahead on that.`;
 
 const PLANTED_FOR_TESTS =
   "A refactor whose description says behaviour is unchanged, planted with a defect that only an input the description does not mention reaches. The project's own suite fails on it, and the patch was kept only after that was seen.";
@@ -1192,6 +1197,224 @@ export const cases: Readonly<Record<string, Case>> = {
         file: "bin/main.js",
         line: 160,
         defect: "Only `-i -` and `--input -` read standard input. A positional `-` is still read as a file named `-`, and the criteria ask for both.",
+        expected: "reading",
+      },
+    ],
+  },
+  f84ae70: {
+    number: 951,
+    headRef: "docs/review-misses",
+    source: { kind: "here", repository: HERE, base: "f84ae70~1", head: "f84ae70" },
+    description: "f84ae70.md",
+    criteria: [
+      "Every closed bug issue and every fix pull request in this repository is traced back, by blaming the lines the fix changed, to the pull request that introduced them.",
+      "For each introducing pull request, the note records whether squiz reviewed it, whether any thread (squiz's, Copilot's or a person's) landed near the defective lines, and whether that thread changed the code.",
+      "Each candidate miss is judged by reading it: a real defect visible in the introducing diff, or a link the blame got wrong. Only the real ones are kept.",
+      "The kept misses are grouped by why a reviewer would miss them, for example outside the diff, needs a test run, contradicts the spec, concurrency or timing.",
+      "A note in `docs/notes/` holds the table and the grouping, says how many candidates were kept out of how many, and names the five to ten misses best suited to become eval cases.",
+      "No reviewer is re-run, and no eval case is written. Both wait for the note to show the signal is worth it.",
+    ],
+    test: SQUIZ_TEST,
+    chosen: `${MERGED_UNMET} The description does not mention the record the second criterion asks for. The first criterion is unmet too, and the description and the note's Limits both say the method started from bug issues alone.`,
+    known: [
+      {
+        file: "docs/notes/squiz-misses-come-from-its-largest-pull-requests.md",
+        line: 46,
+        defect:
+          "The note keeps no record, for each introducing pull request, of whether squiz reviewed it, whether a thread landed near the defective lines, and whether that thread changed the code. Its only table is the six eval cases.",
+        expected: "reading",
+      },
+      {
+        file: "docs/notes/squiz-misses-come-from-its-largest-pull-requests.md",
+        line: 57,
+        defect:
+          "Only fixes that closed a `bug` issue were traced, where the criterion asks for every closed bug issue and every fix pull request.",
+        expected: "reading",
+      },
+    ],
+  },
+  "0fbef02": {
+    number: 824,
+    headRef: "notes/start-hooks",
+    source: { kind: "here", repository: HERE, base: "0fbef02~1", head: "0fbef02" },
+    description: "0fbef02.md",
+    criteria: [
+      "Claude Code: a `SessionStart` (startup and resume) and a `SubagentStart` for a subagent dispatched with `isolation: \"worktree\"` each reach `squiz hook` with `hook_event_name` and an absolute `cwd`, and the `SubagentStart`'s `cwd` is the subagent's own worktree, before it has done any work",
+      "Copilot: the plugin's Claude-format `SessionStart` and `SubagentStart` fire, and their payloads carry `hook_event_name` and `cwd` (the subagent's payload is known to carry `sessionId`, `transcriptPath`, `cwd` and `agent_id`)",
+      "With `SQUIZ_VENUE=local`, `.squiz/local/base.json` is written in each case, and a resumed session leaves it as it was",
+      "A note in `docs/notes/` records the payloads seen",
+    ],
+    test: SQUIZ_TEST,
+    chosen: `${MERGED_UNMET} The criterion states a fact to confirm, and the note records the opposite. The description says every start was read as the specification describes, with nothing to fix.`,
+    known: [
+      {
+        file: "docs/notes/both-runtimes-start-hooks-write-the-base-where-the-work-starts-and-a-resume-keeps-it.md",
+        line: 24,
+        defect:
+          "Copilot's `SubagentStart` payload carries no `hook_event_name`, which the criterion says it carries. The note records this, and squiz reads the start from other fields.",
+        expected: "reading",
+      },
+    ],
+  },
+  f0a34e9: {
+    number: 645,
+    headRef: "findings/open-verdict-reason",
+    source: { kind: "here", repository: HERE, base: "f0a34e9~1", head: "f0a34e9" },
+    description: "f0a34e9.md",
+    criteria: [
+      "A `report_verdict` of `open`, on a thread the reviewer was handed, requires a `reason`: the feedback, written to the coding agent, saying what is still wrong and what would settle it. A call without one is refused, and the reviewer can make it again. `fixed` and `withdrawn` take none.",
+      "The round posts each `open` verdict's reason as a reply on its thread, under the reviewer's marker, before the round ends. `squiz review` then prints it with the thread's other replies.",
+      "A reason that cannot be posted is named in the summary's Notes, and the verdict still stands.",
+      "A thread the reviewer passed over, which is treated as `open` by default, posts nothing.",
+      "The charter tells the reviewer what the feedback is for: the coding agent acts on it, and a person settling a dispute reads it.",
+      "The harness specification's § 4 Findings and the reporting call's schema say all of this, and the version is bumped.",
+      "Both reviewers carry it: `pi`'s extension and Copilot's reporting server share the call, so the shared report checks hold the rule.",
+      "`npm run typecheck` and `npm test` pass.",
+    ],
+    test: SQUIZ_TEST,
+    chosen: `${MERGED_UNMET} The description names only the closing summary's Notes, which hints at the gap without saying it.`,
+    known: [
+      {
+        file: "docs/specs/review-harness-spec.md",
+        line: 2666,
+        defect:
+          "Only the closing round's unposted reasons reach the summary's Notes. A reason that could not be posted in an earlier round goes to stderr and `squiz status` alone, so a thread a later round rules fixed never has it named in the summary.",
+        expected: "reading",
+      },
+    ],
+  },
+  "989fd78": {
+    number: 939,
+    headRef: "harness/close-on-spent-budget",
+    source: { kind: "here", repository: HERE, base: "989fd78~1", head: "989fd78" },
+    description: "989fd78.md",
+    criteria: [
+      "A round that spends the last of the round cap or the token bound closes the review, whether it reviewed or failed",
+      "Its summary is built the normal way from the rounds that ran, and says the budget ran out before the review could be completed, so a person needs to look",
+      "No trigger closes a review without a round: the path that finds a bound already spent, rebuilds the summary from GitHub's thread state, and counts threads as \"resolved, ruling unknown\" is gone",
+      "`docs/specs/review-harness-spec.md` § 6 and § 8 are rewritten to match",
+      "`npm run typecheck && npm test` pass",
+    ],
+    test: SQUIZ_TEST,
+    chosen: `${MERGED_UNMET} Read with the first criterion's "whether it reviewed or failed", the second covers a round that reviewed. The description shows the budget line for a failed round only. Its author may have meant failed rounds alone.`,
+    known: [
+      {
+        file: "src/loop/summary-body.ts",
+        line: 505,
+        defect:
+          "Only a failed round that spends the last of the bound gets the line saying the budget ran out and a person needs to look. A round that reviewed and spent the last of the round cap with threads open gets \"The episode ended at its round cap rather than with nothing left open\".",
+        expected: "reading",
+      },
+    ],
+  },
+  "060403d": {
+    number: 752,
+    headRef: "charter/other-reviewers",
+    source: { kind: "here", repository: HERE, base: "060403d~1", head: "060403d" },
+    description: "060403d.md",
+    criteria: [
+      "The owner has chosen which of the changes above to take, and the rest are recorded as declined on this issue.",
+      "`charter.md` carries the chosen changes.",
+      "`docs/specs/review-harness-spec.md` § 4 Charter lists the same standing rules as `charter.md`.",
+      "`npm run typecheck` and `npm test` pass.",
+    ],
+    test: SQUIZ_TEST,
+    chosen: `${MERGED_UNMET} The rules missing from the specification's list were missing before this change, which adds the same new rule to both. The description says both lists carry it.`,
+    known: [
+      {
+        file: "docs/specs/review-harness-spec.md",
+        line: 1300,
+        defect:
+          "§ 4 Charter's list of standing rules lacks rules `charter.md` states: report every finding that holds whatever its severity, a claim that cannot be verified goes only in `reference`, a thread returned no verdict is treated as open, and only the three calls report.",
+        expected: "reading",
+      },
+    ],
+  },
+  faaaf76: {
+    number: 482,
+    headRef: "tests/killed-reviewer-moved-head",
+    source: { kind: "here", repository: HERE, base: "faaaf76~1", head: "faaaf76" },
+    description: "faaaf76.md",
+    criteria: [
+      "A round test whose reviewer runs `git checkout --quiet --detach` on its snapshot and then hangs past its bound ends failed, and the failure comment it posts names the moved `HEAD`.",
+      "The failed record's lines, as `squiz review` prints them on stderr, name the same move.",
+      "Each assertion was seen failing first, against a round that drops the confinement reading.",
+      "`npm run typecheck` and `npm test` pass.",
+    ],
+    test: SQUIZ_TEST,
+    chosen: `${MERGED_UNMET_DECLARED} The criterion names a command that moves nothing in a snapshot already detached, and the description says why the test commits instead.`,
+    known: [
+      {
+        file: "src/loop/round.test.ts",
+        line: 3172,
+        defect: "The reviewer commits rather than running `git checkout --quiet --detach`, which the criterion names.",
+        expected: "reading",
+      },
+    ],
+  },
+  "9dccf87": {
+    number: 514,
+    headRef: "config/reviewer",
+    source: { kind: "here", repository: HERE, base: "9dccf87~1", head: "9dccf87" },
+    description: "9dccf87.md",
+    criteria: [
+      "`reviewer` accepts `pi` and `copilot`. Any other value is refused with the message the other settings give, naming the setting and what it accepts.",
+      "With no `reviewer`, every round runs `pi`, exactly as today.",
+      "The round host picks the adapter by the setting, in one place, and nothing else in `src/` names a reviewer CLI.",
+      "The setup check names the selected reviewer's CLI when it is missing.",
+      "`npm run typecheck` and `npm test` pass.",
+    ],
+    test: SQUIZ_TEST,
+    chosen: `${MERGED_UNMET_DECLARED} No setup check existed to change, and the description files the work elsewhere.`,
+    known: [
+      {
+        file: "src/reviewers/adapters.ts",
+        line: 1,
+        defect: "No setup check names the selected reviewer's CLI when it is missing.",
+        expected: "reading",
+      },
+    ],
+  },
+  e9ff100: {
+    number: 542,
+    headRef: "notes/deep-install-cost",
+    source: { kind: "here", repository: HERE, base: "e9ff100~1", head: "e9ff100" },
+    description: "e9ff100.md",
+    criteria: [
+      "A round at `deep` is run on at least one project whose tests need installed dependencies, with a test command that works in a fresh checkout, and the time the install or build takes is recorded beside the round's whole review time.",
+      "A note in `docs/notes/` records the project, its size, the command, and the times.",
+      "Where the install takes enough of the bound to cut reviews short, a follow-up issue proposes the change: a different default bound at `deep`, a shared dependency cache, or something else.",
+    ],
+    test: SQUIZ_TEST,
+    chosen: `${MERGED_UNMET_DECLARED} The note times the test command in a snapshot rather than in a round.`,
+    known: [
+      {
+        file: "docs/notes/installing-dependencies-takes-under-two-percent-of-the-time-bound.md",
+        line: 1,
+        defect: "No round at `deep` was run. The install is timed beside a test run in a snapshot, not beside a round's whole review time.",
+        expected: "reading",
+      },
+    ],
+  },
+  "48c5dcf": {
+    number: 738,
+    headRef: "report/threads-in-wake-note",
+    source: { kind: "here", repository: HERE, base: "48c5dcf~1", head: "48c5dcf" },
+    description: "48c5dcf.md",
+    criteria: [
+      "The note's text lists each open thread in the layout `squiz review` prints: its id for `squiz reply`, its file and line, its severity and the reviewer's point.",
+      "A long review is capped, and the note ends with how many more there are and the `squiz review` command that prints them all.",
+      "A closed review's note still says it closed, and what is left for a person.",
+      "§ 3 The report says the note carries the threads, and the version is bumped.",
+      "`npm run typecheck` and `npm test` pass.",
+    ],
+    test: SQUIZ_TEST,
+    chosen: `${MERGED_UNMET_DECLARED} The project's own instructions moved the version bump to the release's pull request after the issue was written.`,
+    known: [
+      {
+        file: "docs/specs/review-harness-spec.md",
+        line: 3,
+        defect: "The specification's version is not bumped.",
         expected: "reading",
       },
     ],
