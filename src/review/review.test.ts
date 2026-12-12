@@ -31,6 +31,9 @@ const NUMBER = 41;
 const OWN: StateKey = { head: "3f9c2e0a1b2c3d4e5f60718293a4b5c6d7e8f901", activity: null };
 const LATER: StateKey = { head: "8d21a4f6c3b9e0d7a5f2c8b1e4d9a6c3f7b0e258", activity: null };
 const POLL_MS = 20;
+// A deadline meant to pass while the run waits. It also bounds the run's real git
+// calls, which a busy CI runner can keep past 100 ms.
+const RUN_OUT_MS = 500;
 const NO_COST = { dollars: 0, tokens: 0, messages: 0 };
 
 /** A round that spent nothing, raised nothing and ruled on nothing. */
@@ -336,7 +339,7 @@ test("a newer state reviewed while the run waits is not the run's result, and th
       { ...LATER, status: "reviewed", result: "exited", exitStatus: 0, openThreads: [], newFindings: 0, round: ran(2) },
     ], { closeReported: false });
 
-    const printed = await runReview(request(fixture, { triggered: decided(fixture, { outcome: "in-hand" }), until: deadlineIn(POLL_MS * 5) }));
+    const printed = await runReview(request(fixture, { triggered: decided(fixture, { outcome: "in-hand" }), until: deadlineIn(RUN_OUT_MS) }));
 
     assert.equal(printed.exit, 4, printed.stdout + printed.stderr);
     assert.equal(
@@ -350,7 +353,7 @@ test("a run whose state waits behind another's round exits 4 naming both", async
   await withWorktree(async (fixture) => {
     records(fixture, [reviewing(LATER), queued(OWN)]);
 
-    const printed = await runReview(request(fixture, { triggered: decided(fixture, { outcome: "queue", startHost: false }), until: deadlineIn(POLL_MS * 5) }));
+    const printed = await runReview(request(fixture, { triggered: decided(fixture, { outcome: "queue", startHost: false }), until: deadlineIn(RUN_OUT_MS) }));
 
     assert.equal(printed.exit, 4);
     assert.equal(
@@ -466,7 +469,7 @@ test("a state reviewed clean whose wait runs out before the close exits 4, namin
   await withWorktree(async (fixture) => {
     records(fixture, [{ ...OWN, status: "reviewed", result: "clean, episode open", newFindings: 0, round: ran(1) }, reviewing(LATER)]);
 
-    const printed = await runReview(request(fixture, { triggered: decided(fixture, { outcome: "in-hand" }), until: deadlineIn(POLL_MS * 5) }));
+    const printed = await runReview(request(fixture, { triggered: decided(fixture, { outcome: "in-hand" }), until: deadlineIn(RUN_OUT_MS) }));
 
     assert.equal(printed.exit, 4);
     assert.equal(
@@ -480,7 +483,7 @@ test("#782: a state reviewed clean whose closing round wrote the close and never
   await withWorktree(async (fixture) => {
     records(fixture, [{ ...OWN, status: "reviewed", result: "clean, episode open", newFindings: 0, round: ran(1) }, reviewing(LATER)], { closeReported: true });
 
-    const printed = await runReview(request(fixture, { triggered: decided(fixture, { outcome: "in-hand" }), until: deadlineIn(POLL_MS * 5) }));
+    const printed = await runReview(request(fixture, { triggered: decided(fixture, { outcome: "in-hand" }), until: deadlineIn(RUN_OUT_MS) }));
 
     assert.equal(printed.exit, 4, `a close with no closing record says nothing of the summary: ${printed.stdout}`);
     assert.equal(
@@ -812,7 +815,7 @@ test("#915: a state queued behind a failed round waits while that round's close 
   await withWorktree(async (fixture) => {
     records(fixture, [POSTING_CLOSE, LEFT_BY_THE_CLOSE], CLOSED_EPISODE);
 
-    const printed = await runReview({ ...request(fixture, { triggered: decided(fixture, { outcome: "in-hand" }), until: deadlineIn(POLL_MS * 5) }), ...liveHost(fixture) });
+    const printed = await runReview({ ...request(fixture, { triggered: decided(fixture, { outcome: "in-hand" }), until: deadlineIn(RUN_OUT_MS) }), ...liveHost(fixture) });
 
     assert.equal(printed.exit, 4, `the run did not wait for what the summary's posting came to: ${printed.stdout}${printed.stderr}`);
   });
@@ -826,7 +829,7 @@ test("#915: a run on an earlier state with its own result waits while a later fa
       POSTING_CLOSE,
     ], CLOSED_EPISODE);
 
-    const printed = await runReview({ ...request(fixture, { triggered: decided(fixture, { outcome: "in-hand" }), threads: [OPEN_THREAD], until: deadlineIn(POLL_MS * 5) }), ...liveHost(fixture) });
+    const printed = await runReview({ ...request(fixture, { triggered: decided(fixture, { outcome: "in-hand" }), threads: [OPEN_THREAD], until: deadlineIn(RUN_OUT_MS) }), ...liveHost(fixture) });
 
     assert.equal(printed.exit, 4, `the run read its own result while the episode's close was still posting: ${printed.stdout}${printed.stderr}`);
   });
@@ -873,7 +876,7 @@ test("#915: a run that arrives after a failed close waits while that close is st
   await withWorktree(async (fixture) => {
     records(fixture, [POSTING_CLOSE], CLOSED_EPISODE);
 
-    const printed = await runReview({ ...request(fixture, { triggered: decided(fixture, { outcome: "closed" }), until: deadlineIn(POLL_MS * 5) }), ...liveHost(fixture) });
+    const printed = await runReview({ ...request(fixture, { triggered: decided(fixture, { outcome: "closed" }), until: deadlineIn(RUN_OUT_MS) }), ...liveHost(fixture) });
 
     assert.equal(printed.exit, 4, `the run printed a close whose summary was still posting: ${printed.stdout}${printed.stderr}`);
     assert.equal(
@@ -932,7 +935,7 @@ test("#915: a failed close whose host cannot be told running or gone is waited o
     liveHost(fixture);
 
     const printed = await runReview({
-      ...request(fixture, { triggered: decided(fixture, { outcome: "closed" }), until: deadlineIn(POLL_MS * 5) }),
+      ...request(fixture, { triggered: decided(fixture, { outcome: "closed" }), until: deadlineIn(RUN_OUT_MS) }),
       presence: () => ({ outcome: "unknown", reason: "ps did not answer within 5000ms" }),
     });
 
@@ -950,7 +953,7 @@ test("#915: the last poll before the deadline gives ps its whole bound, and neve
     liveHost(fixture);
 
     const printed = await runReview({
-      ...request(fixture, { triggered: decided(fixture, { outcome: "closed" }), until: deadlineIn(POLL_MS * 5) }),
+      ...request(fixture, { triggered: decided(fixture, { outcome: "closed" }), until: deadlineIn(RUN_OUT_MS) }),
       // A ps given less than a second times out, as a loaded machine's does.
       presence: (identity, boundMs) =>
         boundMs < 1_000 ? { outcome: "unknown", reason: `ps did not answer within ${boundMs}ms` } : identity.pid === 4242 ? { outcome: "running" } : { outcome: "gone" },
@@ -1105,7 +1108,7 @@ test("a state superseded by a reply not yet queued waits for that reply's state,
     ]);
     const triggered = { ...decided(fixture, { outcome: "queue", startHost: false }), state: replyA };
 
-    const printed = await runReview(request(fixture, { triggered, until: deadlineIn(POLL_MS * 5) }));
+    const printed = await runReview(request(fixture, { triggered, until: deadlineIn(RUN_OUT_MS) }));
 
     assert.equal(printed.exit, 4, printed.stdout + printed.stderr);
     assert.equal(
@@ -1287,7 +1290,7 @@ test("a superseded state whose wait runs out before the newer state's round ends
   await withWorktree(async (fixture) => {
     records(fixture, [{ ...OWN, status: "not reviewed", reason: "superseded by 8d21a4f", supersededBy: LATER }, reviewing(LATER)]);
 
-    const printed = await runReview(request(fixture, { triggered: decided(fixture, { outcome: "in-hand" }), until: deadlineIn(POLL_MS * 5) }));
+    const printed = await runReview(request(fixture, { triggered: decided(fixture, { outcome: "in-hand" }), until: deadlineIn(RUN_OUT_MS) }));
 
     assert.equal(printed.exit, 4, printed.stdout + printed.stderr);
     assert.equal(
@@ -1710,14 +1713,14 @@ test("#820: a close at the cap that left the run's state unreviewed names the wo
 });
 
 test("#820: a run still waiting at its deadline under the local venue names the working tree", async () => {
-  const printed = await localReview([reviewing(OWN)], {}, { outcome: "in-hand" }, { until: deadlineIn(POLL_MS * 5) });
+  const printed = await localReview([reviewing(OWN)], {}, { outcome: "in-hand" }, { until: deadlineIn(RUN_OUT_MS) });
 
   assert.equal(printed.exit, 4, printed.stderr);
   callsItTheWorkingTree(printed, "Squiz is still reviewing the working tree at 3f9c2e0.");
 });
 
 test("#823: a run still waiting at its deadline under the local venue says to run the change's rerun, never squiz review local", async () => {
-  const printed = await localReview([reviewing(OWN)], {}, { outcome: "in-hand" }, { until: deadlineIn(POLL_MS * 5) });
+  const printed = await localReview([reviewing(OWN)], {}, { outcome: "in-hand" }, { until: deadlineIn(RUN_OUT_MS) });
 
   assert.equal(printed.exit, 4, printed.stderr);
   assert.ok(printed.stdout.includes(`Run \`${WORKING_TREE.rerun}\` again to wait for it.`), printed.stdout);
