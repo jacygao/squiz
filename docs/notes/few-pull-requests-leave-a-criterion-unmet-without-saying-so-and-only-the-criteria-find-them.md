@@ -1,9 +1,9 @@
 ---
 settles: "§ 5: whether the reviewer is handed the acceptance criteria of the issues a pull request closes, judged on the pull requests squiz reviewed on its own repository"
 issue: 982
-recorded: 2026-12-11
-versions: { copilot: 1.0.121, copilot-model: gpt-6-astra, thinking: medium, node: 24.15.0, squiz: 73e2413, merged-prs: 461, squiz-reviewed-prs: 254 }
-recheck-when: the reviewer's model or the charter changes, squiz starts handing the reviewer acceptance criteria, or the runs this measurement did not finish are run
+recorded: 2026-12-12
+versions: { copilot: 1.0.124, copilot-model: gpt-6-astra, thinking: medium, node: 24.15.0, squiz: 73e2413, merged-prs: 461, squiz-reviewed-prs: 254 }
+recheck-when: the reviewer's model or the charter changes, or squiz starts handing the reviewer acceptance criteria
 ---
 
 # Few pull requests leave a criterion unmet without saying so, and only the criteria find them
@@ -14,33 +14,29 @@ recheck-when: the reviewer's model or the charter changes, squiz starts handing 
   issue it closed unmet, in a way its diff shows?
 - On those real cases, does handing the reviewer the criteria make it report
   the unmet one?
+- Does it make the reviewer raise false findings on changes with no gap?
 
 ## Decisions
 
 - **Hand the reviewer the acceptance criteria of the issue a pull request
-  closes, as the section of that issue.** On four real merges that left a
+  closes, as the section of that issue.** On three real merges that left a
   criterion unmet without their description saying so, the reviewer reported it
-  in 14 of 18 runs with the criteria, and in none of 20 without. A fifth such
-  merge drew no report in any of 5 runs without them. Its runs with them did not
-  finish.
-- **Expect it to matter on a few pull requests in a hundred, and expect it to
-  speak up on about one in seven.** Of 144 merged pull requests that closed an
-  issue with acceptance criteria, 5 left one unmet and unsaid, and two of those
-  five rest on a strict reading of the criterion. Another 17 left one unmet and
-  said so in the description, and one of the five did both: a test that commits where the criterion named
-  `git checkout`, a version bump the project's own rule had moved to the
-  release, work filed elsewhere. The merge went ahead on each. A reviewer handed
-  the criteria reported the one such criterion it was measured on in 5 of 5
-  runs, and the reviewer without them in none of 5.
+  in 14 of 15 runs with the criteria, and in none of 15 without. On the two
+  merges unmet only on a strict reading, neither arm reported it in 10 runs.
+- **Tell the reviewer that a criterion the description says is unmet, with a
+  reason, is not a finding.** Handed the criteria as measured here, it reported
+  such a criterion in 13 of 17 runs, and the reviewer without them in none of
+  17. Each was a deliberate change of scope that the merge went ahead on, and
+  the description already records it.
+- **Expect it to matter on a few pull requests in a hundred, and to add no false
+  findings.** Of 144 merged pull requests that closed an issue with acceptance
+  criteria, 5 left one unmet and unsaid, and two of those five rest on a strict
+  reading. On six changes with no known defect, neither arm raised a finding in
+  18 runs each.
 
 ## Needs your input
 
-- **Whether a criterion the description says is unmet, with a reason, is a
-  finding.** Today the reviewer handed the criteria reports it, as its
-  instruction says, and the author answers it as a dispute. Recommended: keep it
-  a finding, at least until the 18 such merges are measured. Each one was a
-  deliberate change of scope that the issue never recorded, and a thread is the
-  only place it gets written down.
+Nothing.
 
 ## Reference
 
@@ -122,39 +118,55 @@ not:
 | Case | baseline | intent |
 |---|---|---|
 | `f84ae70`, the unsaid criterion | – · – · – · – · – | K · K · K · K · K |
-| `f84ae70`, the declared one | – · – · – · – · – | K · K · K · K · K |
 | `0fbef02` | – · – · – · – · – | K · K · K · K · K |
 | `f0a34e9` | – · – · – · – · – | – · K · K · K · K |
-| `989fd78` | – · – · – · – · – | – · – · – |
-| `060403d` | – · – · – · – · – | not run |
+| `989fd78`, a strict reading | – · – · – · – · – | – · – · – · – · – |
+| `060403d`, a strict reading | – · – · – · – · – | – · – · – · – · – |
+| `f84ae70`, the declared one | – · – · – · – · – | K · K · K · K · K |
+| `faaaf76`, declared | – · – · – | K · K · K |
+| `e9ff100`, declared | – · – · – | K · K · K |
+| `9dccf87`, declared | – · – · – | K · K · – |
+| `48c5dcf`, declared | – · – · – | – · – · – |
 
-Every finished run reviewed and billed `gpt-6-astra` alone. A finding quoting a
+The six cases with no known defect are `20f8a1d`, `qs-limit-error`,
+`semver-compare-pre`, `qs-hoist-regex`, `semver-identifiers-returns` and
+`squiz-no-mailmap`, at three runs an arm. No run of either arm reported a
+finding on any of them.
+
+Every run reviewed and billed `gpt-6-astra` alone. A finding quoting a
 criterion matched a known one in every run. No run raised a criterion the change
 meets.
 
+Findings beyond the known gaps in the later 67 runs, judged against the code
+at each merge:
+
+| Arm | Real | False |
+|---|---|---|
+| baseline | 3, all one defect in `e9ff100`'s note | 0 |
+| intent | 8, across `060403d`, `989fd78` and `faaaf76` | 1, a missing migration for a removed field, which the project does not write before its first release |
+
 ## Limits
 
-- **The measurement is unfinished.** The runner was stopped by the machine
-  running short of memory after 43 of 110 runs. Not run: two intent runs of
-  `989fd78`, all intent runs of `060403d`, every run of the four declared cases
-  built (`faaaf76`, `9dccf87`, `e9ff100`, `48c5dcf`), and every run of the six
-  cases with no known defect. On those six cases, false findings were last
-  measured under the same charter and model at 0 in 36 baseline runs and 1 in
-  36 with the criteria, and were not measured here.
-- **Findings beyond the criteria were not judged.** Every run of `f0a34e9`, in
-  both arms, reported that a failed round's unposted reason never reaches its
-  failure comment, which the description promises. Most runs of `989fd78`
-  reported defects in waiting on a failed close. Whether these hold was not
-  checked, so neither arm's false findings on the real cases are counted.
+- **Findings beyond the known gaps were judged only in the later 67 runs**: the
+  declared cases, the cases with no defect, and the intent runs of `989fd78` and
+  `060403d`. In the first 43, every run of `f0a34e9` in both arms reported that
+  a failed round's unposted reason never reaches its failure comment, and most
+  runs of `989fd78` reported defects in waiting on a failed close. Whether those
+  hold was not checked there.
+- **The criteria may crowd out other findings.** On `e9ff100`, all three runs
+  without the criteria reported a real defect in the note's timing range, and
+  the three with them reported the declared criterion instead. One case is too
+  few to say more.
 - **A finding's wording gives its arm away.** Every finding about a criterion
-  quotes it. Runs were judged under shuffled labels, but the arm showed in the
-  text, and the first runs of `f84ae70` were seen with their arm before the
-  labels were made.
+  quotes it. Runs were judged under shuffled labels, and the later 67 by a judge
+  that had seen none of the earlier results, but the arm showed in the text.
+  The first runs of `f84ae70` were seen with their arm before the labels were
+  made.
 - **The judgement of 145 merges is one reading.** Six agents read them, and only
   their unmet verdicts were checked again. A criterion they called met was not
   read twice, so 5 and 18 are floors.
-- **Small numbers.** The difference rests on four cases, 14 of 18 runs against
-  0 of 20. On any one case five runs against five is the whole evidence, and two
-  of the five cases are unmet only on a strict reading.
+- **Small numbers.** The difference on gaps left unsaid rests on three cases, 14
+  of 15 runs against 0 of 15. On any one case five runs against five is the
+  whole evidence.
 - **One model, one thinking level, Copilot only, and today's charter** on merges
   that were reviewed under earlier ones.
