@@ -705,6 +705,33 @@ test("closingIssues reads a section under an underlined heading, and ends one at
   });
 });
 
+test("closingIssues names an underlined heading by every line it underlines, and ends a section at all of them", async () => {
+  await withRepository(async (worktree) => {
+    const example = "## Purpose\n\nExample of\nAcceptance criteria\n---\n\n- [ ] Example only.\n\n## Acceptance criteria\n\n- [ ] The real one.";
+    const ended = "## Acceptance criteria\n\n- [ ] It works.\n\nThe background\nof this\n---\n\nUnrelated text.";
+    await withFakeGh([pullRequestRow(), closing([issue(1, example), issue(2, ended)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, {
+        outcome: "read",
+        issues: [
+          { reference: "#1", title: "Issue 1", criteria: "- [ ] The real one." },
+          { reference: "#2", title: "Issue 2", criteria: "- [ ] It works." },
+        ],
+      });
+    });
+  });
+});
+
+test("closingIssues reads a line of backticks with a backtick after them as text, not as a fence", async () => {
+  await withRepository(async (worktree) => {
+    const body = "```example```\n\n## Acceptance criteria\n\n- [ ] It works.";
+    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] It works." }] });
+    });
+  });
+});
+
 // A rule under a list or after a blank line is a thematic break, and the section goes on past it.
 test("closingIssues reads past a rule that underlines no heading", async () => {
   await withRepository(async (worktree) => {

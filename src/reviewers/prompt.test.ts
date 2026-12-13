@@ -374,6 +374,15 @@ test("a section whose first line alone runs past 4,000 characters is not handed 
   );
 });
 
+test("a line that ends exactly at 4,000 characters is carried whole", () => {
+  const first = `- [ ] ${"x".repeat(3_994)}`;
+  const long: ClosingIssue = { ...placement, criteria: `${first}\n- [ ] Another criterion.` };
+
+  const composed = round([], { criteria: [long] });
+
+  assert.ok(composed.includes(`\n\`\`\`\n${first}\n\`\`\`\n\nThe section is cut here`), composed.slice(-300));
+});
+
 test("no more than five issues' criteria are handed, in the order the issues came", () => {
   const issues = Array.from({ length: 7 }, (_, at) => ({ ...placement, reference: `#${at + 1}` }));
 

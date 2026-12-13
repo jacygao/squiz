@@ -97,7 +97,8 @@ function criteriaSection(issue: ClosingIssue): readonly string[] {
   const said = `${issue.reference}, ${issue.title}:`;
   if (issue.criteria.length <= MOST_CHARACTERS) return [said, block(issue.criteria, "")];
   const most = MOST_CHARACTERS.toLocaleString("en-US");
-  const lastLine = issue.criteria.slice(0, MOST_CHARACTERS).lastIndexOf("\n");
+  // The newline just past the bound ends a line that fits.
+  const lastLine = issue.criteria.slice(0, MOST_CHARACTERS + 1).lastIndexOf("\n");
   // Part of a line can drop the qualification that ends it, so a line is carried whole or not at all.
   if (lastLine <= 0) return [said, `The section's first line runs past ${most} characters, so none of the section is in this prompt.`];
   return [

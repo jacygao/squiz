@@ -59,46 +59,58 @@ export function readClosingIssues(pullRequest: string, call: GhCall): ClosingIss
  * heading of its level or above, or `null` where there is no such heading or
  * nothing under it.
  *
- * A heading is a `#` line, or a line of text underlined with `=` or `-`. A `#`
- * line inside a fenced block is the block's text, and so is a rule under a list
- * item or after a blank line, which underlines nothing.
+ * A heading is a `#` line, or the lines of a paragraph underlined with `=` or
+ * `-`. A `#` line inside a fenced block is the block's text, and so is a rule
+ * under a list item or after a blank line, which underlines nothing.
  */
 function acceptanceCriteria(body: string): string | null {
   const lines = body.replaceAll("\r\n", "\n").split("\n");
   let level = 0;
   let fence: string | null = null;
-  // What the last line began, which decides whether a rule under it underlines a heading.
-  let paragraph: "none" | "text" | "list" = "none";
+  // The lines of the paragraph above, which a rule under it makes a heading of.
+  // A paragraph a list item began is never one.
+  let paragraph: string[] = [];
+  let inList = false;
   const section: string[] = [];
-  for (const [at, line] of lines.entries()) {
+  for (const line of lines) {
     if (fence !== null) {
       if (closesFence(line, fence)) fence = null;
       if (level > 0) section.push(line);
       continue;
     }
-    const opened = /^\s{0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
-    if (opened !== undefined) {
+    const opened = opensFence(line);
+    if (opened !== null) {
       fence = opened;
-      paragraph = "none";
+      paragraph = [];
+      inList = false;
       if (level > 0) section.push(line);
       continue;
     }
-    const heading = atxHeading(line) ?? (paragraph === "text" ? underlined(line, lines[at - 1] ?? "") : null);
+    const heading = atxHeading(line) ?? (paragraph.length > 0 ? underlined(line, paragraph) : null);
     if (heading === null) {
-      paragraph = line.trim() === "" ? "none" : /^\s{0,3}([-*+]|\d{1,9}[.)])(\s|$)/u.test(line) ? "list" : paragraph === "list" ? "list" : "text";
+      if (line.trim() === "") {
+        paragraph = [];
+        inList = false;
+      } else if (/^\s{0,3}([-*+]|\d{1,9}[.)])(\s|$)/u.test(line) || inList) {
+        paragraph = [];
+        inList = true;
+      } else {
+        paragraph.push(line);
+      }
       if (level > 0) section.push(line);
       continue;
     }
-    paragraph = "none";
     if (level === 0) {
       if (/^acceptance criteria:?$/iu.test(heading.text)) level = heading.depth;
     } else if (heading.depth > level) {
       section.push(line);
     } else {
-      // An underlined heading's text is the line before, which the section took as text.
-      if (heading.underlined) section.pop();
+      // An underlined heading's text is the paragraph above, which the section took as text.
+      if (heading.underlined) section.splice(section.length - paragraph.length);
       break;
     }
+    paragraph = [];
+    inList = false;
   }
   const criteria = section.join("\n").trim();
   return criteria === "" ? null : criteria;
@@ -112,11 +124,21 @@ function atxHeading(line: string): Heading | null {
   return { depth: (heading[1] ?? "").length, text: heading[2] ?? "", underlined: false };
 }
 
-/** The heading `line` makes of the text line `above` it, where `line` is a rule of `=` or `-`. */
-function underlined(line: string, above: string): Heading | null {
+/** The heading `line` makes of the `paragraph` above it, where `line` is a rule of `=` or `-`. */
+function underlined(line: string, paragraph: readonly string[]): Heading | null {
   const rule = /^\s{0,3}(=+|-+)\s*$/u.exec(line)?.[1];
   if (rule === undefined) return null;
-  return { depth: rule.startsWith("=") ? 1 : 2, text: above.trim(), underlined: true };
+  const text = paragraph.map((above) => above.trim()).join(" ");
+  return { depth: rule.startsWith("=") ? 1 : 2, text, underlined: true };
+}
+
+/** The marker `line` opens a fenced block with, or `null`. A backtick marker takes no backtick after it. */
+function opensFence(line: string): string | null {
+  const opened = /^\s{0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+  if (opened === null) return null;
+  const marker = opened[1] ?? "";
+  if (marker.startsWith("`") && (opened[2] ?? "").includes("`")) return null;
+  return marker;
 }
 
 /** Whether `line` closes the block `fence` opened: the same marker, at least as long, and nothing after it. */
