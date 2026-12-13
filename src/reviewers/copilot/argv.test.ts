@@ -371,10 +371,49 @@ test("a Copilot that exits 0 has its usage appended as one line", (t) => {
   assert.deepEqual(JSON.parse(ran.reports), { type: "usage", usage: { totalNanoAiu: 5, modelMetrics: {} } });
 });
 
-test("a Copilot that exits non-zero has nothing appended", (t) => {
+// Copilot can exit non-zero after the reviewer finished, having written the
+// whole run's usage, and that usage is the only place the run names its model.
+test("#977: a Copilot that exits non-zero by itself has its usage appended, and the script exits as Copilot did", (t) => {
   const ran = run(t, "1");
-  assert.equal(ran.status, 1);
-  assert.equal(ran.reports, "", "a run that failed recorded a usage line");
+  assert.equal(ran.status, 1, "the script must exit as Copilot did");
+  assert.notEqual(ran.reports, "", "the usage of a run that exited non-zero was not appended, so its model is unknown");
+  assert.deepEqual(JSON.parse(ran.reports), { type: "usage", usage: { totalNanoAiu: 5, modelMetrics: {} } });
+});
+
+test("#977: a usage file an earlier attempt left is not appended for a run that wrote none", (t) => {
+  for (const end of ["0", "1"]) {
+    const { tree, bin } = standInTree(t);
+    const line = lineIn(tree);
+    writeFileSync(join(tree, ".squiz/7/rounds/1/prompt.md"), AWKWARD_PROMPT);
+    writeFileSync(join(tree, ".squiz/7/rounds/1/reports.jsonl"), "");
+    writeFileSync(join(tree, ".squiz/7/rounds/1/session/usage.json"), '{"totalNanoAiu": 9, "modelMetrics": {}}');
+    const result = spawnSync(line.command, line.args, {
+      cwd: line.directory,
+      env: environmentFor(bin, tree, end, "none"),
+      stdio: "ignore",
+      timeout: 10_000,
+    });
+    const ran = ranIn(tree, result.status);
+    assert.equal(ran.status, Number(end), "the script must exit as Copilot did");
+    assert.equal(ran.reports, "", `a run that exited ${end} recorded the earlier attempt's usage as its own`);
+  }
+});
+
+test("#977: a Copilot that exits non-zero and wrote no usage file appends nothing and adds nothing to what it said", (t) => {
+  const { tree, bin } = standInTree(t);
+  const line = lineIn(tree);
+  writeFileSync(join(tree, ".squiz/7/rounds/1/prompt.md"), AWKWARD_PROMPT);
+  writeFileSync(join(tree, ".squiz/7/rounds/1/reports.jsonl"), "");
+  const result = spawnSync(line.command, line.args, {
+    cwd: line.directory,
+    env: { ...environmentFor(bin, tree, "1", "none"), STAND_IN_STDERR: "Error: something went wrong." },
+    stdio: ["ignore", "ignore", "pipe"],
+    encoding: "utf8",
+    timeout: 10_000,
+  });
+  assert.equal(result.status, 1, "the script must exit as Copilot did");
+  assert.equal(result.stderr, "Error: something went wrong.\n", "the shell added to what Copilot said");
+  assert.equal(ranIn(tree, result.status).reports, "", "a usage line was appended with no usage behind it");
 });
 
 // In a pane the round reads none of the reviewer's stderr, and a Copilot that is
@@ -395,7 +434,6 @@ test("a Copilot that exits non-zero leaves what it said on stderr in the session
   assert.equal(result.stderr, "Error: No authentication information found.\n");
   const kept = stderrFile({ ...invocation, directory: tree, sessionDirectory: join(tree, ".squiz/7/rounds/1/session") });
   assert.equal(readFileSync(kept, "utf8"), "Error: No authentication information found.\n");
-  assert.equal(ranIn(tree, result.status).reports, "", "a run that failed recorded a usage line");
 });
 
 test("a Copilot that exits 0 and wrote no usage file has nothing appended", (t) => {
