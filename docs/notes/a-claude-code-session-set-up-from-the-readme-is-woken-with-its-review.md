@@ -1,7 +1,7 @@
 ---
 settles: "§ 3: who a round's note wakes for a subagent's pull request and for a session's own; § 10: whether the README's Claude Code install gives a fresh config the squiz its hooks run"
 issue: 658
-recorded: 2026-11-23
+recorded: 2026-12-13
 versions: { claude-code: "2.1.292 (doctor), 2.1.293 (the reviewed sessions)", squiz: 87ebfc4, plugin-version: 0.1.0, copilot: 1.0.93, models: "haiku (session), gpt-6-astra (reviewer, Copilot's default)", node: 24.15.0, gh: 2.97.0, git: 2.54.0 }
 recheck-when: Claude Code changes how a hook reaches a session's messaging socket, how a subagent's stop is reported, or where `claude plugin install` puts a plugin; Copilot changes its default model; or the README's Claude Code steps change
 ---
@@ -45,10 +45,11 @@ recheck-when: Claude Code changes how a hook reaches a session's messaging socke
   unasked.** After each round the session's next message was the note, and its
   first command was `squiz review <number>`. Where a thread was open it went on
   to fix, reply, push and review again. Four pull requests closed at exit 0.
-- **Set `model` where Copilot's default is the model Claude Code runs.**
-  Copilot's default was `gpt-6-astra` here and has been `claude-sonnet-5`, so a
-  Claude Code session on Sonnet can be reviewed by its own model. Compare the
-  model on doctor's `Reviewer` line with Claude Code's.
+- **Compare the model on doctor's `Reviewer` line with Claude Code's.** With no
+  `model` in `.squiz.json`, a Copilot reviewer runs squiz's default rather than
+  Copilot's own, which has been `claude-sonnet-5` and would have reviewed a
+  Claude Code session on Sonnet with its own model. A `model` naming a Claude
+  model can still be the coding agent's.
 
 ## Needs your input
 
