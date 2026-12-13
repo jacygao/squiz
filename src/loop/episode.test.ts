@@ -87,6 +87,7 @@ function oneKeyVenue(tree: string, head: string, asked: { key: string; worktree:
     changeEnded: refuse,
     provideCommits: () => ({ outcome: "ready", alternates: [] }),
     listThreads: () => ({ outcome: "listed", threads: [] }),
+    closingIssues: refuse,
     openThread: refuse,
     openFileThread: refuse,
     reply: refuse,

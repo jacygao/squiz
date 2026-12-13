@@ -1,6 +1,7 @@
 /**
  * The task prompt the reviewer is handed each round: the change under review,
- * what the history tools are for, and the threads already on it.
+ * what the history tools are for, the acceptance criteria of the issues it
+ * closes, and the threads already on it.
  *
  * It sits above the adapters rather than inside one. Every adapter hands its
  * CLI the same prompt, so a second reviewer is a second command line and not a
@@ -15,7 +16,12 @@
  */
 
 import type { ReviewThread, ThreadComment } from "../venues/github/threads.ts";
-import type { Change } from "../venues/venue.ts";
+import type { Change, ClosingIssue } from "../venues/venue.ts";
+
+// At most 20,000 characters of criteria, in a prompt some reviewer CLIs take as
+// one argument of at most 128 KiB.
+const MOST_ISSUES = 5;
+const MOST_CHARACTERS = 4_000;
 
 /** What the reviewer is told about the change it is reading. */
 export type UnderReview = {
@@ -38,6 +44,8 @@ export type UnderReview = {
    * answer that can disagree.
    */
   readonly threads: readonly ReviewThread[];
+  /** The issues the change closes that state acceptance criteria. Empty where it closes none. */
+  readonly criteria: readonly ClosingIssue[];
 };
 
 /**
@@ -53,7 +61,7 @@ export type UnderReview = {
  * it is, because a round with a thin description is still a round to review.
  */
 export function composePrompt(underReview: UnderReview): string {
-  const { change, changes, threads } = underReview;
+  const { change, changes, threads, criteria } = underReview;
   return [
     `# Review ${change.name}`,
     `It is diffed against the base commit \`${change.base.slice(0, 7)}\`.`,
@@ -64,8 +72,38 @@ export function composePrompt(underReview: UnderReview): string {
     "## Changes",
     "The diff is not in this prompt. Call `git_diff` with a file's path to read that file's change. The change touches these files, each with its status and the lines it adds and removes:",
     block(changes, ""),
+    ...criteriaSections(criteria),
     ...threadSections(threads),
   ].join("\n\n");
+}
+
+/**
+ * Each closing issue's criteria, said by the issue, or nothing at all.
+ *
+ * What the reviewer does with them is the charter's to say. Only the first
+ * issues are carried, and a long section is cut after its last whole line
+ * inside the bound, with the cut said, so the reviewer never takes the part it
+ * has for the whole.
+ */
+function criteriaSections(issues: readonly ClosingIssue[]): readonly string[] {
+  if (issues.length === 0) return [];
+  return [
+    "## Acceptance criteria",
+    "The issues this change closes state these acceptance criteria.",
+    ...issues.slice(0, MOST_ISSUES).flatMap(criteriaSection),
+  ];
+}
+
+function criteriaSection(issue: ClosingIssue): readonly string[] {
+  const said = `${issue.reference}, ${issue.title}:`;
+  if (issue.criteria.length <= MOST_CHARACTERS) return [said, block(issue.criteria, "")];
+  const bounded = issue.criteria.slice(0, MOST_CHARACTERS);
+  const lastLine = bounded.lastIndexOf("\n");
+  return [
+    said,
+    block(lastLine > 0 ? bounded.slice(0, lastLine) : bounded, ""),
+    `The section is cut here, at ${MOST_CHARACTERS.toLocaleString("en-US")} characters, and the rest of it is not in this prompt.`,
+  ];
 }
 
 /**

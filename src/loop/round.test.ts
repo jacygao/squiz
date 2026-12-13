@@ -75,7 +75,8 @@ type Kind =
   | "unresolve"
   | "reply"
   | "summary"
-  | "failure";
+  | "failure"
+  | "closing";
 
 /** What the fake answers each kind of call with. A kind with no answer exits 1. */
 type Answers = Partial<Record<Kind, string>>;
@@ -551,13 +552,17 @@ async function runInFixture(setup: Setup): Promise<Ran> {
     const stateSource = existsSync(episode.stateFile)
       ? readFileSync(episode.stateFile, "utf8")
       : null;
-    const kinds = lines(join(binaries, "kinds")) as readonly Kind[];
+    // The read of the closing issues is left out of the calls a test lists: it
+    // posts nothing, and the tests of it read the prompt instead.
+    const every = (lines(join(binaries, "kinds")) as readonly Kind[]).map((kind, at) => ({ kind, at }));
+    const made = every.filter(({ kind }) => kind !== "closing");
+    const kinds = made.map(({ kind }) => kind);
     const episodes = join(worktree, ".squiz");
     return {
       conclusion: conclusions.at(-1) ?? assert.fail("the fixture ran no round at all"),
       conclusions,
       kinds,
-      calls: kinds.map((kind, at) => ({
+      calls: made.map(({ kind, at }) => ({
         kind,
         argv: (lines(join(binaries, `argv-${at + 1}`))[0] ?? "").trim(),
         body: contents(join(binaries, `stdin-${at + 1}`)),
@@ -574,7 +579,7 @@ async function runInFixture(setup: Setup): Promise<Ran> {
       worktree,
       snapshotsLeft: snapshotsOf(worktree),
       worktreesLeft: worktreesOf(worktree),
-      snapshotAtCall: kinds.map((_, at) => existsSync(join(binaries, `snapshot-${at + 1}`))),
+      snapshotAtCall: made.map(({ at }) => existsSync(join(binaries, `snapshot-${at + 1}`))),
     };
   } finally {
     if (previous === undefined) delete process.env["PATH"];
@@ -760,6 +765,7 @@ const GH_SCRIPT = [
   // The read-back that follows a create reaches the threads from the comment.
   "  *'PullRequestReviewComment'*) kind=lookup ;;",
   "  *'reviewThreads(first:100'*) kind=threads ;;",
+  "  *'closingIssuesReferences'*) kind=closing ;;",
   // Before the create, which is the other POST. The summary goes to the issues
   // path and a finding's thread to the pulls path, and those two paths are the
   // whole of the difference between a comment on the pull request and a comment
@@ -1061,6 +1067,47 @@ test("the first round of a first episode posts its finding, is handed no thread,
     "a prompt that carried a threads section with nothing handed over would ask for a verdict on nothing",
   );
 });
+
+/** GraphQL's answer for the issues the pull request closes: one with criteria, one with none. */
+const CLOSING = included("200 OK", JSON.stringify({
+  data: {
+    node: {
+      repository: { nameWithOwner: "acme/cards" },
+      closingIssuesReferences: {
+        nodes: [
+          { number: 41, title: "Clamp the card", body: "## Acceptance criteria\r\n\r\n- [ ] The card stays on screen.", repository: { nameWithOwner: "acme/cards" } },
+          { number: 40, title: "A bug", body: "## What should happen\r\n\r\nIt works.", repository: { nameWithOwner: "acme/cards" } },
+        ],
+      },
+    },
+  },
+}));
+
+test("a round hands the reviewer the acceptance criteria of the issues the pull request closes", async () => {
+  const ran = await runInFixture({ answers: { ...POSTING, closing: CLOSING }, reviewer: reviews({}) });
+
+  assert.equal(ran.conclusion.outcome, "close", JSON.stringify(ran.conclusion));
+  const prompt = ran.invocations[0]?.prompt ?? "";
+  assert.ok(
+    prompt.endsWith("## Acceptance criteria\n\nThe issues this change closes state these acceptance criteria.\n\n#41, Clamp the card:\n\n```\n- [ ] The card stays on screen.\n```"),
+    prompt,
+  );
+});
+
+// Each is a round whose closing issues tell the reviewer nothing, and it is
+// reviewed as one that closes none rather than failed or handed a guess.
+for (const [why, setup] of [
+  ["GitHub refuses the read", {}],
+  ["the read outlasts its deadline", { delays: { closing: "3" }, callMs: 1_000 }],
+] as const) {
+  test(`a round whose closing issues cannot be read, because ${why}, still reviews and hands no criteria`, async () => {
+    const ran = await runInFixture({ answers: POSTING, reviewer: reviews({}), ...setup });
+
+    assert.equal(ran.conclusion.outcome, "close");
+    assert.equal(ran.invocations.length, 1);
+    assert.doesNotMatch(ran.invocations[0]?.prompt ?? "", /Acceptance criteria/u);
+  });
+}
 
 test("the prompt the round hands the reviewer tells it what the history tools are for", async () => {
   const ran = await runInFixture({ answers: POSTING, reviewer: reviews({}) });

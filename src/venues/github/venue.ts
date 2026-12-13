@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { currentBranch } from "../../hook/branch.ts";
 import type { Deadline } from "../../reviewers/deadline.ts";
 import { fetchCommits, runGit } from "../../worktree/git.ts";
+import { readClosingIssues } from "./closing-issues.ts";
 import type { Change, ChangeLookup, ChangeName, Failed, ThreadPosting, Venue } from "../venue.ts";
 import type { GhCall } from "./gh.ts";
 import { postFileThread, postThread, type ThreadPosting as GitHubThreadPosting } from "./post-thread.ts";
@@ -86,6 +87,14 @@ export const githubVenue: Venue = {
     const listed = listReviewThreads(nodeId, call);
     if (listed.outcome !== "listed") return failed(listed.reason);
     return { outcome: "listed", threads: listed.threads };
+  },
+  closingIssues(change, until) {
+    const number = numberIn(change.key);
+    if (typeof number !== "number") return number;
+    const call = { directory: worktreeOf(change), until };
+    const nodeId = nodeIdOf(change, number, call);
+    if (typeof nodeId !== "string") return nodeId;
+    return readClosingIssues(nodeId, call);
   },
   openThread(change, anchor, body, until) {
     const number = numberIn(change.key);

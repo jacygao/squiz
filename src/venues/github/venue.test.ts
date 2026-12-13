@@ -606,6 +606,114 @@ test("listThreads fails, with the reason, where the node id of a change it did n
   });
 });
 
+/** GraphQL's answer for the issues pull request 142 closes, in the repository `jacygao/squiz`. */
+function closing(nodes: readonly unknown[]): Answer {
+  return api(200, { data: { node: { repository: { nameWithOwner: "jacygao/squiz" }, closingIssuesReferences: { nodes } } } });
+}
+
+function issue(number: number, body: string, repository = "jacygao/squiz"): unknown {
+  return { number, title: `Issue ${number}`, body, repository: { nameWithOwner: repository } };
+}
+
+test("closingIssues hands each issue the pull request closes with its acceptance criteria, naming one in another repository by that repository", async () => {
+  await withRepository(async (worktree) => {
+    const answer = closing([
+      issue(980, "## Purpose\n\nWhy.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n## Reference\n\nWhere."),
+      issue(7, "## Acceptance criteria\n\n- [ ] Elsewhere.", "acme/design"),
+    ]);
+    await withFakeGh([pullRequestRow(), answer], (gh) => {
+      assert.deepEqual(githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000)), {
+        outcome: "read",
+        issues: [
+          { reference: "#980", title: "Issue 980", criteria: "- [ ] One.\n- [ ] Two." },
+          { reference: "acme/design#7", title: "Issue 7", criteria: "- [ ] Elsewhere." },
+        ],
+      });
+      const sent = JSON.parse(gh.stdinAt(2));
+      assert.match(sent.query, /closingIssuesReferences/u);
+      assert.equal(sent.variables.pullRequest, NODE_ID);
+      assert.equal(gh.calls(), 2);
+    });
+  });
+});
+
+test("closingIssues leaves out an issue with no acceptance criteria, an empty section, and one GitHub would not show", async () => {
+  await withRepository(async (worktree) => {
+    const answer = closing([
+      issue(1, "## What should happen\n\nIt works."),
+      issue(2, "## Acceptance criteria\n\n## Reference\n\nNothing above."),
+      null,
+      issue(3, ""),
+    ]);
+    await withFakeGh([pullRequestRow(), answer], () => {
+      assert.deepEqual(githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000)), { outcome: "read", issues: [] });
+    });
+  });
+});
+
+test("closingIssues reads the section to the next heading of its level or above, past a deeper one and past a heading inside a fence", async () => {
+  await withRepository(async (worktree) => {
+    const body = [
+      "## Purpose",
+      "",
+      "## acceptance criteria:",
+      "",
+      "- [ ] The output reads:",
+      "",
+      "```",
+      "## Not a heading",
+      "```",
+      "",
+      "### Edge cases",
+      "",
+      "- [ ] Empty input.",
+      "",
+      "# Reference",
+      "",
+      "Where.",
+    ].join("\r\n");
+    await withFakeGh([pullRequestRow(), closing([issue(5, body)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, {
+        outcome: "read",
+        issues: [
+          {
+            reference: "#5",
+            title: "Issue 5",
+            criteria: "- [ ] The output reads:\n\n```\n## Not a heading\n```\n\n### Edge cases\n\n- [ ] Empty input.",
+          },
+        ],
+      });
+    });
+  });
+});
+
+test("closingIssues fails, with the reason, where GitHub could not be asked or refused part of the answer", async () => {
+  await withRepository(async (worktree) => {
+    await withFakeGh([pullRequestRow(), { stderr: "connection reset\n", status: 1 }], () => {
+      assert.deepEqual(githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000)), {
+        outcome: "failed",
+        reason: "gh exited 1: connection reset",
+      });
+    });
+    const refused = api(200, {
+      data: { node: { repository: { nameWithOwner: "jacygao/squiz" }, closingIssuesReferences: { nodes: [null] } } },
+      errors: [{ type: "FORBIDDEN", message: "Resource not accessible by integration" }],
+    });
+    await withFakeGh([pullRequestRow(), refused], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, {
+        outcome: "failed",
+        reason: "GitHub reported a GraphQL error: Resource not accessible by integration",
+      });
+    });
+    await withFakeGh([pullRequestRow(), api(200, { data: { node: null } })], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.equal(read.outcome, "failed");
+    });
+  });
+});
+
 const created = {
   id: 3993908108,
   node_id: "PRRC_kwDOUEd2qM7uDjOM",
@@ -758,6 +866,7 @@ test("a member whose key is no pull request number fails, and asks nothing of Gi
     const until = deadlineIn(10_000);
     const reason = `"/work/squiz" is not a pull request number`;
     assert.deepEqual(githubVenue.listThreads(unnumbered, until), { outcome: "failed", reason });
+    assert.deepEqual(githubVenue.closingIssues(unnumbered, until), { outcome: "failed", reason });
     assert.deepEqual(githubVenue.openThread(unnumbered, { path: "a.ts", line: 1, side: "RIGHT" }, "x", until), { outcome: "failed", reason });
     assert.deepEqual(githubVenue.openFileThread(unnumbered, "a.ts", "x", until), { outcome: "failed", reason });
     assert.deepEqual(githubVenue.postSummary(unnumbered, "x", until), { outcome: "failed", reason });
@@ -775,6 +884,7 @@ test("no member makes a call once its deadline has nothing left, and each fails 
         readChange: githubVenue.readChange(worktree, null, spent),
         provideCommits: githubVenue.provideCommits(foreign, spent),
         listThreads: githubVenue.listThreads(foreign, spent),
+        closingIssues: githubVenue.closingIssues(foreign, spent),
         openThread: githubVenue.openThread(foreign, anchor, "x", spent),
         openFileThread: githubVenue.openFileThread(foreign, "a.ts", "x", spent),
         reply: githubVenue.reply("PRRT_a", "x", spent),

@@ -602,6 +602,11 @@ async function reviewOn(
     return failed("harness", `no review ran: the diff of ${change.name} could not be read: ${read.unread}`);
   }
 
+  // Criteria the venue could not read are handed as none, which tells the
+  // reviewer less than there is and nothing that is not so.
+  const closingIssues = setup.venue.closingIssues(change, call());
+  const criteria = closingIssues.outcome === "read" ? closingIssues.issues : [];
+
   const clock = stopwatch.now;
   const seconds = config.timeout;
   const reviewStarted = clock();
@@ -611,7 +616,7 @@ async function reviewOn(
       directory: tree,
       charterFile: setup.charterFile,
       instructions: instructionsOf(tree),
-      prompt: composePrompt({ change, changes: read.listing, threads: handedOver }),
+      prompt: composePrompt({ change, changes: read.listing, threads: handedOver, criteria }),
       sessionDirectory,
       promptFile: join(ownDirectory, "prompt.md"),
       reportsFile: join(ownDirectory, "reports.jsonl"),

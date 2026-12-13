@@ -229,6 +229,27 @@ test("provideCommits hands the snapshot the venue's objects, by an absolute path
   assert.ok(isAbsolute(provided.outcome === "ready" ? (provided.alternates[0] ?? "") : ""));
 });
 
+test("a change that says it closes an issue reads no closing issue, and asks nothing of GitHub", (t) => {
+  const worktree = worktreeIn(t);
+  localVenue.recordStart(worktree, deadlineIn(30_000));
+  mkdirSync(join(worktree, ".squiz", "local"), { recursive: true });
+  writeFileSync(join(worktree, ".squiz", "local", "description.md"), "Closes #12.\n");
+  const bin = join(worktree, "..", "bin");
+  mkdirSync(bin);
+  standIn(bin, "gh", `#!/bin/sh\n: > '${join(bin, "ran")}'\nexit 1\n`);
+  const previous = process.env["PATH"];
+  process.env["PATH"] = `${bin}:${previous ?? ""}`;
+  t.after(() => {
+    if (previous === undefined) delete process.env["PATH"];
+    else process.env["PATH"] = previous;
+  });
+
+  const read = localVenue.closingIssues(changeIn(worktree), deadlineIn(30_000));
+
+  assert.deepEqual(read, { outcome: "read", issues: [] });
+  assert.equal(existsSync(join(bin, "ran")), false, "gh ran");
+});
+
 test("threads opened on the change are listed from threads.json, replied to, resolved and re-opened", (t) => {
   const worktree = worktreeIn(t);
   localVenue.recordStart(worktree, deadlineIn(30_000));
