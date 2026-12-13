@@ -47,7 +47,8 @@ function git(directory: string, ...args: readonly string[]): string {
 }
 
 /**
- * The fake `gh`. `gh pr list` prints `list.out`. The nth GraphQL call prints
+ * The fake `gh`. `gh pr list` prints `list.out`, and `gh pr view` prints
+ * `view.out`. The nth GraphQL call prints
  * `graphql.<n>.out` where there is one and `graphql.out` otherwise, with the
  * matching `.err` on stderr and `.status` as its exit status.
  */
@@ -66,6 +67,7 @@ function fakeGh(directory: string): string {
     '    exit "$(cat "$f.status" 2>/dev/null || echo 0)"',
     "  fi",
     "done",
+    `if [ "$2" = view ]; then cat ${at}/view.out; exit; fi`,
     `cat ${at}/list.out`,
     "",
   ].join("\n");
@@ -337,11 +339,12 @@ test("a branch with no open pull request queues nothing and makes no .squiz", as
 test("a pull request whose head is not the branch checked out queues nothing and makes no .squiz", async () => {
   await withFixture((fixture) => {
     writeFileSync(join(fixture.bin, "list.out"), pullRequestRow(BRANCH, 12), "utf8");
+    writeFileSync(join(fixture.bin, "view.out"), JSON.stringify({ state: "OPEN", headRefName: "fix-41" }), "utf8");
 
     const result = trigger(request(fixture, { trigger: "review", key: String(NUMBER) }));
 
     assert.equal(result.outcome, "no review", JSON.stringify(result));
-    assert.match(result.outcome === "no review" ? result.reason : "", /PR #41.*"feature-a"/u);
+    assert.match(result.outcome === "no review" ? result.reason : "", /^PR #41's head is "fix-41", and ".*" has "feature-a" checked out$/u);
     assert.equal(existsSync(join(fixture.worktree, ".squiz")), false);
   });
 });
