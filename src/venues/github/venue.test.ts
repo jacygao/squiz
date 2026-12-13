@@ -732,6 +732,16 @@ test("closingIssues reads a line of backticks with a backtick after them as text
   });
 });
 
+test("closingIssues reads nothing inside an HTML comment, as a heading or as a criterion", async () => {
+  await withRepository(async (worktree) => {
+    const body = "<!--\n## Acceptance criteria\n- [ ] Template example only.\n-->\n\n## Acceptance criteria\n\n- [ ] The real one. <!-- a note -->\n<!-- One check a line. -->\n- [ ] Another.";
+    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] The real one.\n- [ ] Another." }] });
+    });
+  });
+});
+
 // A rule under a list or after a blank line is a thematic break, and the section goes on past it.
 test("closingIssues reads past a rule that underlines no heading", async () => {
   await withRepository(async (worktree) => {

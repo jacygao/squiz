@@ -61,10 +61,11 @@ export function readClosingIssues(pullRequest: string, call: GhCall): ClosingIss
  *
  * A heading is a `#` line, or the lines of a paragraph underlined with `=` or
  * `-`. A `#` line inside a fenced block is the block's text, and so is a rule
- * under a list item or after a blank line, which underlines nothing.
+ * under a list item or after a blank line, which underlines nothing. An HTML
+ * comment outside a fenced block is no part of the body.
  */
 function acceptanceCriteria(body: string): string | null {
-  const lines = body.replaceAll("\r\n", "\n").split("\n");
+  const lines = withoutComments(body.replaceAll("\r\n", "\n").split("\n"));
   let level = 0;
   let fence: string | null = null;
   // The lines of the paragraph above, which a rule under it makes a heading of.
@@ -114,6 +115,46 @@ function acceptanceCriteria(body: string): string | null {
   }
   const criteria = section.join("\n").trim();
   return criteria === "" ? null : criteria;
+}
+
+/** `lines` with each HTML comment outside a fenced block taken out, and a line that held only comment dropped. */
+function withoutComments(lines: readonly string[]): readonly string[] {
+  const kept: string[] = [];
+  let fence: string | null = null;
+  let inComment = false;
+  for (const line of lines) {
+    if (fence !== null) {
+      if (closesFence(line, fence)) fence = null;
+      kept.push(line);
+      continue;
+    }
+    if (!inComment && !line.includes("<!--")) {
+      fence = opensFence(line);
+      kept.push(line);
+      continue;
+    }
+    let rest = line;
+    let left = "";
+    while (rest !== "") {
+      if (inComment) {
+        const end = rest.indexOf("-->");
+        if (end < 0) break;
+        rest = rest.slice(end + 3);
+        inComment = false;
+      } else {
+        const start = rest.indexOf("<!--");
+        if (start < 0) {
+          left += rest;
+          break;
+        }
+        left += rest.slice(0, start);
+        rest = rest.slice(start + 4);
+        inComment = true;
+      }
+    }
+    if (left.trim() !== "") kept.push(left.trimEnd());
+  }
+  return kept;
 }
 
 type Heading = { readonly depth: number; readonly text: string; readonly underlined: boolean };
