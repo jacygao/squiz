@@ -187,8 +187,9 @@ function linesOf(
   let active = false;
   let latest: number | undefined;
   const rows: StateLines[] = [];
+  const holders = roundHolders(records);
   for (const record of [...records].reverse()) {
-    const line = lineOf(episode, record, options, problems);
+    const line = lineOf(episode, record, holders.has(record), options, problems);
     if (record.status === "queued" || record.status === "reviewing") active = true;
     for (const time of line.times) latest = latest === undefined ? time : Math.max(latest, time);
     const row: Row = [
@@ -208,6 +209,36 @@ function linesOf(
   return { rows, active, latest, key: episode.key, worktree: episode.worktree };
 }
 
+/**
+ * The records that hold their round's number: for each number, the last record
+ * to carry it.
+ *
+ * An attempt that spends no round leaves its number to the next round, which
+ * opens its reviewer under the same label and writes the same `rounds/<k>/`.
+ * The records are in the order the rounds took them, so the last one to carry a
+ * number is the one that label and directory now belong to.
+ */
+function roundHolders(records: readonly StateRecord[]): ReadonlySet<StateRecord> {
+  const last = new Map<number, StateRecord>();
+  for (const record of records) {
+    const number = roundNumberOf(record);
+    if (number !== undefined) last.set(number, record);
+  }
+  return new Set(last.values());
+}
+
+function roundNumberOf(record: StateRecord): number | undefined {
+  switch (record.status) {
+    case "reviewing":
+    case "reviewed":
+    case "failed":
+      return record.round?.number;
+    case "queued":
+    case "not reviewed":
+      return undefined;
+  }
+}
+
 type Line = {
   readonly state: string;
   readonly started: number | undefined;
@@ -219,7 +250,14 @@ type Line = {
   readonly times: readonly number[];
 };
 
-function lineOf(episode: Episode, record: StateRecord, options: StatusOptions, problems: string[]): Line {
+/** A record that does not hold its round's number shows its reviewer's backend alone and no resume line. */
+function lineOf(
+  episode: Episode,
+  record: StateRecord,
+  holdsRound: boolean,
+  options: StatusOptions,
+  problems: string[],
+): Line {
   switch (record.status) {
     case "queued":
       return { state: "queued", started: undefined, elapsed: undefined, result: NONE, session: NONE, resume: NONE, times: [] };
@@ -231,7 +269,7 @@ function lineOf(episode: Episode, record: StateRecord, options: StatusOptions, p
       const started = record.reviewer?.process.startedAt ?? record.host.startedAt;
       const { reviewer } = record;
       const session =
-        reviewer === undefined ? NONE : sessionOf(reviewer, episode, record.round.number);
+        reviewer === undefined ? NONE : sessionOf(reviewer, episode, holdsRound ? record.round.number : undefined);
       const presence = options.presence(record.host);
       const times = [record.host.startedAt, started];
       if (presence.outcome === "gone") {
@@ -255,8 +293,8 @@ function lineOf(episode: Episode, record: StateRecord, options: StatusOptions, p
         started: round.startedAt,
         elapsed: round.endedAt - round.startedAt,
         result,
-        session: round.reviewer === undefined ? NONE : sessionOf(round.reviewer, episode, round.number),
-        resume: resumeOf(episode, round.number, problems),
+        session: round.reviewer === undefined ? NONE : sessionOf(round.reviewer, episode, holdsRound ? round.number : undefined),
+        resume: holdsRound ? resumeOf(episode, round.number, problems) : NONE,
         times: [round.startedAt, round.endedAt],
       };
     }
@@ -285,11 +323,11 @@ function outcomeOf(record: StateRecord & { readonly status: "reviewed" }): strin
 /**
  * The backend and the label its pane or window was opened under,
  * `squiz-<number>-r<k>`. A person finds it by that label, never by the
- * backend's own id. A detached reviewer has no label, and is named by its
- * backend alone.
+ * backend's own id. A detached reviewer has no label, and neither has one
+ * whose `round` is not given; each is named by its backend alone.
  */
-function sessionOf(place: ReviewerPlace, episode: Episode, round: number): string {
-  if (place.backend === "detached") return place.backend;
+function sessionOf(place: ReviewerPlace, episode: Episode, round: number | undefined): string {
+  if (place.backend === "detached" || round === undefined) return place.backend;
   return `${place.backend} squiz-${episode.key}-r${round}`;
 }
 /**

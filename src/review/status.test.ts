@@ -378,6 +378,55 @@ test("session is the label squiz-<number>-r<k>, never the backend's own id, and 
   assert.deepEqual(rows.slice(1).map((row) => row[7]), ["tmux squiz-41-r3", "tmux squiz-41-r2", "—"]);
 });
 
+test("#827: a failed attempt whose round number a later round took again shows neither that round's label nor its resume line", () => {
+  // A reviewer that could not run spends no round, so the next round takes the
+  // same number and writes the same rounds/<k>/.
+  const root = worktree({
+    41: [
+      {
+        head,
+        activity: null,
+        status: "failed",
+        reason: "the reviewer could not run: 402: Insufficient Balance",
+        ownerNoted: true,
+        round: { number: 1, startedAt: sevenOhSix - 900, endedAt: sevenOhSix - 890, reviewer: { backend: "herdr", pane: "w1:p3" } },
+      },
+      {
+        head: laterHead,
+        activity: null,
+        status: "failed",
+        reason: "the reviewer could not run: pi could not be started",
+        ownerNoted: true,
+        round: { number: 1, startedAt: sevenOhSix - 800, endedAt: sevenOhSix - 799 },
+      },
+      {
+        head: latestHead,
+        activity: null,
+        status: "reviewed",
+        result: "exited",
+        exitStatus: 2,
+        openThreads: ["a"],
+        round: { number: 1, startedAt: sevenOhSix - 600, endedAt: sevenOhSix - 400, reviewer: { backend: "herdr", pane: "w1:p4" } },
+        newFindings: 0,
+      },
+    ],
+  });
+  const line = "pi --session-dir .squiz/41/rounds/1/session --session 01a1b610-d643-7314-aa44-217b6e1ccd01";
+  resume(root, 41, 1, line);
+
+  const rows = rowsOf(composeStatus(collectStatus([root], { main: scratch, presence: running, now, venue: githubVenue })).stdout);
+
+  assert.deepEqual(
+    rows.slice(1).map((row) => [row[1], row[6], row[7], row[9]]),
+    [
+      ["9e01b2c", "1 thread open", "herdr squiz-41-r1", line],
+      ["8d21a4f", "the reviewer could not run: pi could not be started", "—", "—"],
+      ["3f9c2e0", "the reviewer could not run: 402: Insufficient Balance", "herdr", "—"],
+    ],
+    "only the round that holds rounds/1/ now is shown with its label and its resume line",
+  );
+});
+
 test("started is the time of day for a review started today, and the date and time otherwise", () => {
   const root = worktree({
     41: [

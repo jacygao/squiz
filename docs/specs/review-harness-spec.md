@@ -1569,11 +1569,13 @@ Each column holds:
   count of findings GitHub refused, as "2 of 5 findings not posted". Only the
   count is shown. The round's record and `squiz review`'s stderr hold each one.
 - **Session:** the backend and the label `squiz-<number>-r<k>` (§ 5 The
-  reviewer session). A record that keeps no `k` shows the backend alone. A
-  detached reviewer is `detached`, and a state with no reviewer started is `—`.
+  reviewer session). An attempt that spends no round leaves its `k` to the
+  next round, and its record then shows the backend alone. A detached reviewer
+  is `detached`, and a state with no reviewer started is `—`.
 - **Worktree:** the path relative to the main worktree, `.` for the main
   worktree itself.
-- **Resume:** the round's `resume.txt` once the round is over, or `—`.
+- **Resume:** the round's `resume.txt` once the round is over, or `—`. A
+  record that left its `k` to a later round shows `—`.
 
 Every cell is one line: a line break, with the whitespace around it, prints as
 one space. A reviewed state's problems, the failures that did not change its
