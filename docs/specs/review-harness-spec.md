@@ -1001,8 +1001,11 @@ The adapter `"reviewer": "copilot"` chooses.
 environment, or else `model` in the user's Copilot `settings.json`. With neither,
 the round runs on whatever Copilot falls back to.
 
-**A Copilot run auto-updates nothing and sends no client telemetry**, so it
-reaches only Copilot's own host and its model's.
+**A Copilot run auto-updates nothing and sends no client telemetry.** It
+reaches three hosts, all on port 443: `api.github.com`, and the model host and
+experiment host of the user's Copilot plan. On a Copilot Enterprise seat those
+two are `api.enterprise.githubcopilot.com` and
+`exp.enterprise.githubcopilot.com`.
 
 **Copilot is handed the whole prompt, however long the description and the
 threads make it**, on Linux as on macOS.
