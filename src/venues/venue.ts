@@ -43,13 +43,13 @@ export type Change = {
   readonly unreported?: string;
 };
 
-/** An issue the change closes, with the acceptance criteria it states. */
+/** An issue the change closes. */
 export type ClosingIssue = {
   /** How a person names it: "#41" in the change's own repository, "acme/design#7" in another. */
   readonly reference: string;
   readonly title: string;
-  /** The issue's acceptance-criteria section, below its heading, as the issue's author wrote it. */
-  readonly criteria: string;
+  /** The issue's body, as its author wrote it. */
+  readonly body: string;
 };
 
 /** How every message names a change, known from its key before any change is read. */
@@ -141,7 +141,7 @@ export interface Venue {
     until: Deadline,
   ): { readonly outcome: "listed"; readonly threads: readonly ReviewThread[] } | Failed;
   /**
-   * The issues the change closes that state acceptance criteria, in the order
+   * The issues the change closes that have a body, in the order
    * the venue lists them. A venue with no issues reads none.
    */
   closingIssues(

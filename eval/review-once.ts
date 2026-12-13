@@ -10,8 +10,8 @@
  * change's head made as a round makes it, handed the list of the files the
  * change touches, its description and no threads. `MEASURE_PROMPT=tool` leaves
  * the list out, so the reviewer finds the files through `git_diff` alone.
- * `MEASURE_PROMPT=intent` hands the case's acceptance criteria over as a round
- * hands over those of the issue a pull request closes. The model is handed to the round directly, as the
+ * `MEASURE_PROMPT=intent` hands the case's acceptance criteria over as the body
+ * of the issue the change closes, as a round hands over a pull request's. The model is handed to the round directly, as the
  * round host hands it over, so nothing here reads `.squiz.json`.
  *
  * The reviewer's CLI must be on `PATH` and signed in, and each run spends real
@@ -135,9 +135,11 @@ if (listed.failed) {
   process.exit(1);
 }
 const variant = process.env["MEASURE_PROMPT"];
-// A case keeps its criteria without the issue's number or title, so the issue is named by what it is.
-const issue = { reference: "The issue", title: "the one this change closes", criteria: measured.criteria.map((criterion) => `- ${criterion}`).join("\n") };
-const composed = composePrompt({ change, changes: listed.text, threads: [], criteria: variant === "intent" ? [issue] : [] });
+// A case keeps its criteria without the issue's number, title or other text, so the issue is named by
+// what it is and its body is the criteria under their heading.
+const body = ["## Acceptance criteria", "", ...measured.criteria.map((criterion) => `- ${criterion}`)].join("\n");
+const issue = { reference: "The issue", title: "the one this change closes", body };
+const composed = composePrompt({ change, changes: listed.text, threads: [], closingIssues: variant === "intent" ? [issue] : [] });
 const prompt = variant === "tool" ? withoutTheList(composed) : composed;
 
 const started = Date.now();

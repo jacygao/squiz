@@ -615,18 +615,16 @@ function issue(number: number, body: string, repository = "jacygao/squiz"): unkn
   return { number, title: `Issue ${number}`, body, repository: { nameWithOwner: repository } };
 }
 
-test("closingIssues hands each issue the pull request closes with its acceptance criteria, naming one in another repository by that repository", async () => {
+test("closingIssues hands each issue the pull request closes with its whole body, naming one in another repository by that repository", async () => {
   await withRepository(async (worktree) => {
-    const answer = closing([
-      issue(980, "## Purpose\n\nWhy.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n## Reference\n\nWhere."),
-      issue(7, "## Acceptance criteria\n\n- [ ] Elsewhere.", "acme/design"),
-    ]);
+    const purpose = "## Purpose\n\nWhy.\n\n## Acceptance criteria\n\n- [ ] One.\n- [ ] Two.\n\n## Reference\n\nWhere.";
+    const answer = closing([issue(980, purpose), issue(7, "## Acceptance criteria\n\n- [ ] Elsewhere.", "acme/design")]);
     await withFakeGh([pullRequestRow(), answer], (gh) => {
       assert.deepEqual(githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000)), {
         outcome: "read",
         issues: [
-          { reference: "#980", title: "Issue 980", criteria: "- [ ] One.\n- [ ] Two." },
-          { reference: "acme/design#7", title: "Issue 7", criteria: "- [ ] Elsewhere." },
+          { reference: "#980", title: "Issue 980", body: purpose },
+          { reference: "acme/design#7", title: "Issue 7", body: "## Acceptance criteria\n\n- [ ] Elsewhere." },
         ],
       });
       const sent = JSON.parse(gh.stdinAt(2));
@@ -637,214 +635,26 @@ test("closingIssues hands each issue the pull request closes with its acceptance
   });
 });
 
-test("closingIssues leaves out an issue with no acceptance criteria, an empty section, and one GitHub would not show", async () => {
+test("closingIssues hands an issue with no acceptance criteria heading, and one holding an HTML comment, as written", async () => {
   await withRepository(async (worktree) => {
-    const answer = closing([
-      issue(1, "## What should happen\n\nIt works."),
-      issue(2, "## Acceptance criteria\n\n## Reference\n\nNothing above."),
-      null,
-      issue(3, ""),
-    ]);
-    await withFakeGh([pullRequestRow(), answer], () => {
+    const unheaded = "## What should happen\n\nIt works.";
+    const commented = "<!-- Template guidance. -->\n## Acceptance criteria\n\n- [ ] One. <!-- a note -->";
+    await withFakeGh([pullRequestRow(), closing([issue(1, unheaded), issue(2, commented)])], () => {
+      assert.deepEqual(githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000)), {
+        outcome: "read",
+        issues: [
+          { reference: "#1", title: "Issue 1", body: unheaded },
+          { reference: "#2", title: "Issue 2", body: commented },
+        ],
+      });
+    });
+  });
+});
+
+test("closingIssues leaves out an issue with an empty body, and one GitHub would not show", async () => {
+  await withRepository(async (worktree) => {
+    await withFakeGh([pullRequestRow(), closing([null, issue(3, ""), issue(4, " \n\n")])], () => {
       assert.deepEqual(githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000)), { outcome: "read", issues: [] });
-    });
-  });
-});
-
-test("closingIssues reads the section to the next heading of its level or above, past a deeper one and past a heading inside a fence", async () => {
-  await withRepository(async (worktree) => {
-    const body = [
-      "## Purpose",
-      "",
-      "## acceptance criteria:",
-      "",
-      "- [ ] The output reads:",
-      "",
-      "```",
-      "## Not a heading",
-      "```",
-      "",
-      "### Edge cases",
-      "",
-      "- [ ] Empty input.",
-      "",
-      "# Reference",
-      "",
-      "Where.",
-    ].join("\r\n");
-    await withFakeGh([pullRequestRow(), closing([issue(5, body)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, {
-        outcome: "read",
-        issues: [
-          {
-            reference: "#5",
-            title: "Issue 5",
-            criteria: "- [ ] The output reads:\n\n```\n## Not a heading\n```\n\n### Edge cases\n\n- [ ] Empty input.",
-          },
-        ],
-      });
-    });
-  });
-});
-
-test("closingIssues reads a section under an underlined heading, and ends one at an underlined heading of its level", async () => {
-  await withRepository(async (worktree) => {
-    const opened = "Purpose\n=======\n\nWhy.\n\nAcceptance criteria\n-------------------\n\n- [ ] It works.\n\nReference\n---\n\nWhere.";
-    const closed = "## Acceptance criteria\n\n- [ ] It works.\n\nBackground\n---\n\nUnrelated text.";
-    await withFakeGh([pullRequestRow(), closing([issue(1, opened), issue(2, closed)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, {
-        outcome: "read",
-        issues: [
-          { reference: "#1", title: "Issue 1", criteria: "- [ ] It works." },
-          { reference: "#2", title: "Issue 2", criteria: "- [ ] It works." },
-        ],
-      });
-    });
-  });
-});
-
-test("closingIssues names an underlined heading by every line it underlines, and ends a section at all of them", async () => {
-  await withRepository(async (worktree) => {
-    const example = "## Purpose\n\nExample of\nAcceptance criteria\n---\n\n- [ ] Example only.\n\n## Acceptance criteria\n\n- [ ] The real one.";
-    const ended = "## Acceptance criteria\n\n- [ ] It works.\n\nThe background\nof this\n---\n\nUnrelated text.";
-    await withFakeGh([pullRequestRow(), closing([issue(1, example), issue(2, ended)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, {
-        outcome: "read",
-        issues: [
-          { reference: "#1", title: "Issue 1", criteria: "- [ ] The real one." },
-          { reference: "#2", title: "Issue 2", criteria: "- [ ] It works." },
-        ],
-      });
-    });
-  });
-});
-
-test("closingIssues reads a line of backticks with a backtick after them as text, not as a fence", async () => {
-  await withRepository(async (worktree) => {
-    const body = "```example```\n\n## Acceptance criteria\n\n- [ ] It works.";
-    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] It works." }] });
-    });
-  });
-});
-
-test("closingIssues reads nothing inside an HTML comment, as a heading or as a criterion", async () => {
-  await withRepository(async (worktree) => {
-    const body = "<!--\n## Acceptance criteria\n- [ ] Template example only.\n-->\n\n## Acceptance criteria\n\n- [ ] The real one. <!-- a note -->\n<!-- One check a line. -->\n- [ ] Another.";
-    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] The real one.\n- [ ] Another." }] });
-    });
-  });
-});
-
-test("closingIssues keeps a comment opener that is code, or that nothing closes", async () => {
-  await withRepository(async (worktree) => {
-    const body = "The parser recognizes `<!--` as an opener.\n\n## Acceptance criteria\n\n- [ ] Keep `<!-- x -->` as written.\n- [ ] A bare <!-- stays too.\n- [ ] Preserve all input.";
-    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, {
-        outcome: "read",
-        issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] Keep `<!-- x -->` as written.\n- [ ] A bare <!-- stays too.\n- [ ] Preserve all input." }],
-      });
-    });
-  });
-});
-
-test("closingIssues keeps a comment inside a code span that a run of backticks delimits", async () => {
-  await withRepository(async (worktree) => {
-    const body = "## Acceptance criteria\n\n- [ ] Preserve ``<!-- keep --> ` `` verbatim.";
-    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] Preserve ``<!-- keep --> ` `` verbatim." }] });
-    });
-  });
-});
-
-test("closingIssues keeps a comment inside a code span that crosses a line", async () => {
-  await withRepository(async (worktree) => {
-    const body = "## Acceptance criteria\n\n- [ ] Preserve `<!-- keep -->\nmarker` verbatim.";
-    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] Preserve `<!-- keep -->\nmarker` verbatim." }] });
-    });
-  });
-});
-
-test("closingIssues reads nothing inside a comment opened mid-line and closed on a later line", async () => {
-  await withRepository(async (worktree) => {
-    const body = "## Acceptance criteria\n\nVisible requirement. <!--\nHidden template guidance.\n-->";
-    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "Visible requirement." }] });
-    });
-  });
-});
-
-test("closingIssues ends a paragraph at a comment block, so an underlined heading after one is named by its own lines", async () => {
-  await withRepository(async (worktree) => {
-    const opened = "Example prose\n<!-- template guidance -->\nAcceptance criteria\n---\n\n- [ ] It works.";
-    const ended = "## Acceptance criteria\n\nIt works.\n<!-- template guidance -->\nBackground\n---\n\nUnrelated text.";
-    await withFakeGh([pullRequestRow(), closing([issue(1, opened), issue(2, ended)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, {
-        outcome: "read",
-        issues: [
-          { reference: "#1", title: "Issue 1", criteria: "- [ ] It works." },
-          { reference: "#2", title: "Issue 2", criteria: "It works." },
-        ],
-      });
-    });
-  });
-});
-
-test("closingIssues keeps a comment in an indented code block, and strips one from lines indented under a paragraph or a list item", async () => {
-  await withRepository(async (worktree) => {
-    const code = "## Acceptance criteria\n\nThe generated HTML must be exactly:\n\n    <!-- keep -->\n\n- [ ] Preserve all input.";
-    const continued = "## Acceptance criteria\n\nIt works\n    everywhere. <!-- note -->\n\n- [ ] One.\n\n    Still one. <!-- note -->\n- [ ] Two.";
-    await withFakeGh([pullRequestRow(), closing([issue(1, code), issue(2, continued)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, {
-        outcome: "read",
-        issues: [
-          { reference: "#1", title: "Issue 1", criteria: "The generated HTML must be exactly:\n\n    <!-- keep -->\n\n- [ ] Preserve all input." },
-          { reference: "#2", title: "Issue 2", criteria: "It works\n    everywhere.\n\n- [ ] One.\n\n    Still one.\n- [ ] Two." },
-        ],
-      });
-    });
-  });
-});
-
-test("closingIssues reads an indented code line as code, so a rule under it underlines no heading", async () => {
-  await withRepository(async (worktree) => {
-    const body = "## Example\n\n    Acceptance criteria\n---\n\nExample only.\n\n## Acceptance criteria\n\nThe real requirement.";
-    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "The real requirement." }] });
-    });
-  });
-});
-
-test("closingIssues measures indentation in columns, so a heading after a tab is code", async () => {
-  await withRepository(async (worktree) => {
-    const body = "\t## Acceptance criteria\n\nExample only.\n\n## Acceptance criteria\n\nThe real requirement.";
-    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "The real requirement." }] });
-    });
-  });
-});
-
-test("closingIssues does not close a fence on a line that opens one with an info string", async () => {
-  await withRepository(async (worktree) => {
-    const body = "## Example\n\n~~~\n~~~markdown\n## Acceptance criteria\n- [ ] Example only.\n~~~\n\n## Acceptance criteria\n\n- [ ] The real one.";
-    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] The real one." }] });
     });
   });
 });

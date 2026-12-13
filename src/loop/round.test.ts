@@ -1068,7 +1068,7 @@ test("the first round of a first episode posts its finding, is handed no thread,
   );
 });
 
-/** GraphQL's answer for the issues the pull request closes: one with criteria, one with none. */
+/** GraphQL's answer for the issues the pull request closes, written with Windows line endings: one with criteria, one with none. */
 const CLOSING = included("200 OK", JSON.stringify({
   data: {
     node: {
@@ -1083,14 +1083,18 @@ const CLOSING = included("200 OK", JSON.stringify({
   },
 }));
 
-test("a round hands the reviewer the acceptance criteria of the issues the pull request closes", async () => {
+test("a round hands the reviewer the body of each issue the pull request closes, with or without criteria", async () => {
   const ran = await runInFixture({ answers: { ...POSTING, closing: CLOSING }, reviewer: reviews({}) });
 
   assert.equal(ran.conclusion.outcome, "close", JSON.stringify(ran.conclusion));
   const prompt = ran.invocations[0]?.prompt ?? "";
   assert.ok(
-    prompt.endsWith("## Acceptance criteria\n\nThe issues this change closes state these acceptance criteria.\n\n#41, Clamp the card:\n\n```\n- [ ] The card stays on screen.\n```"),
-    prompt,
+    prompt.endsWith(
+      "## Issues this change closes\n\nThis change closes these issues, each as its author wrote it.\n\n" +
+        "#41, Clamp the card:\n\n```\n## Acceptance criteria\n\n- [ ] The card stays on screen.\n```\n\n" +
+        "#40, A bug:\n\n```\n## What should happen\n\nIt works.\n```",
+    ),
+    JSON.stringify(prompt.slice(prompt.indexOf("## Issues"))),
   );
 });
 

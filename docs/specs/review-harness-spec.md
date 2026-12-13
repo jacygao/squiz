@@ -676,7 +676,7 @@ rounds, and it never edits the code under review. It is handed seven things:
 |---|---|
 | **A working directory** | The round's snapshot of the head commit (The snapshot, below). |
 | **The change** | Its name, `PR #41` or `the working tree`, the short sha of the base, its description, the files it touches, and the threads the reviewer opened on it, each with its replies and whether it is resolved. |
-| **The acceptance criteria** | The `Acceptance criteria` section of each issue the pull request closes, bounded as the prompt below sets out. |
+| **The issues it closes** | The body of each issue the pull request closes, bounded as the prompt below sets out. |
 | **The charter** | The standing rules for a review. It ships with squiz and is the same every round. |
 | **The project's instructions** | The snapshot's `AGENTS.md` and `CLAUDE.md`, after the charter (below). |
 | **A thinking level** | `thinking` from `.squiz.json` (§ 10 Configuration), set on every run, so it never comes from the CLI's own configuration. |
@@ -686,7 +686,7 @@ rounds, and it never edits the code under review. It is handed seven things:
 the description come a `## History` section, which points the reviewer to the
 history tools, and a `## Changes` section, which lists the changed files one a
 line as `git_diff` lists them: the status, the path, `old -> new` for a rename,
-and `+N -M`, or `binary` for a binary file. The acceptance criteria follow, and
+and `+N -M`, or `binary` for a binary file. The issues it closes follow, and
 the threads come last:
 
 ````markdown
@@ -711,13 +711,15 @@ D  docs/specs/review-harness-spec.md  -3899
 R  src/old.ts -> src/new.ts           +1 -1
 ```
 
-## Acceptance criteria
+## Issues this change closes
 
-The issues this change closes state these acceptance criteria.
+This change closes these issues, each as its author wrote it.
 
 #40, Clamp the card after it expands:
 
 ```
+## Acceptance criteria
+
 - [ ] The card stays on screen at 150% zoom.
 ```
 
@@ -741,17 +743,16 @@ charter, `AGENTS.md` first:
 A file that is there and not handed is named, with why, in its place. Where the
 snapshot holds neither, the charter is handed alone.
 
-**The acceptance criteria are the section under an `Acceptance criteria` heading
-in each issue the pull request closes**, as the issue reads when the round
-starts. An issue in another repository is named `owner/repo#7`. The prompt
-carries at most five issues and 4,000 characters of each section, and says
-where it cut one. A pull request that closes no issue with such a section, or
-whose issues squiz cannot read, gets no `## Acceptance criteria` section, and the
-round still reviews. The local venue closes no issue, whatever its description
-says.
+**Each issue the pull request closes is handed whole**, as it reads when the
+round starts. An issue in another repository is named `owner/repo#7`. The prompt
+carries at most five issues and 4,000 characters of each body, cut after a whole
+line, and says where it cut one. A pull request that closes no issue with a
+body, or whose issues squiz cannot read, gets no `## Issues this change closes`
+section, and the round still reviews. The local venue closes no issue, whatever
+its description says.
 
-**A criterion the change leaves unmet is a finding unless the description says
-it is unmet and gives a reason.**
+**A criterion in an issue's `Acceptance criteria` section that the change leaves
+unmet is a finding unless the description says it is unmet and gives a reason.**
 
 ### The reviewer session
 
