@@ -508,6 +508,27 @@ test("#915: a failed round that spent the token bound says the budget ran out, n
   );
 });
 
+// Attempts that were no round can reach the token bound, and close an episode
+// that ran no round at all.
+test("#945: an episode that ran no round carries no spend line, and leaves no gap where it was", () => {
+  assert.equal(
+    renderSummary({ ...quiet, rounds: [], because: "token-bound", failed: true }),
+    [
+      "**Squiz review — 0 rounds, 0 findings**",
+      "",
+      "Fixed 0 · Withdrawn 0 · Open 0 · Disputed 0",
+      "",
+      "**Needs a person**",
+      "",
+      "Nothing needs a person.",
+      "",
+      "**Notes**",
+      "",
+      "- The budget ran out before the review could be completed: the last attempt failed, and spent the last of the token bound. A person needs to look at this change.",
+    ].join("\n"),
+  );
+});
+
 /**
  * The close is `nothing-open`, which alone is no note. The cap still stopped the
  * queued state, and the note is the only place a person learns of it.
