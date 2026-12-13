@@ -8,6 +8,10 @@
  * own. The MCP configuration is the script's `$0`, so its quotes are never the
  * script's.
  *
+ * A prompt too long for one argument goes to Copilot on its stdin instead of on
+ * `-p`. Copilot with no `-p` and a stdin that is not a terminal takes stdin as
+ * the prompt and runs as it does under `-p`.
+ *
  * The model always goes on `--model`, which refuses a model Copilot does not
  * offer before any request. `COPILOT_MODEL` alone, set to such a model, runs the
  * round on another one and exits 0.
@@ -36,6 +40,13 @@ export const AGENT_NAME = "squiz-reviewer";
 
 /** What Copilot calls the reporting server, and so the prefix of each call's name. */
 const SERVER_NAME = "squiz";
+
+/**
+ * The bytes Linux refuses to start a program with in any one argument, its
+ * terminating NUL counted. macOS limits only the whole argument list and
+ * environment, to 1 MiB, which a prompt under this leaves room for.
+ */
+const ARGUMENT_LIMIT_BYTES = 128 * 1024;
 
 /** The reporting server, which ships beside this, by absolute path. */
 export const serverFile = fileURLToPath(new URL("server.ts", import.meta.url));
@@ -67,6 +78,7 @@ export function stderrFile(invocation: Invocation): string {
 /** Build the line for one round, for a reviewer in a pane or one with no terminal. */
 export function argv(invocation: Invocation): CommandLine {
   const prompt = quoted(resolve(invocation.directory, invocation.promptFile));
+  const onStdin = Buffer.byteLength(invocation.prompt, "utf8") >= ARGUMENT_LIMIT_BYTES;
   const reports = resolve(invocation.directory, invocation.reportsFile);
   const usage = quoted(usageFile(invocation));
   const err = quoted(stderrFile(invocation));
@@ -90,8 +102,7 @@ export function argv(invocation: Invocation): CommandLine {
     `rm -f ${usage}`,
     // The `.` keeps the prompt's trailing newlines, which `$(…)` would drop, and
     // `cat` failing leaves Copilot unstarted rather than run with no prompt.
-    `&& prompt=$(cat ${prompt} && printf .)`,
-    `&& { copilot -p "\${prompt%.}"`,
+    ...(onStdin ? ["&& { copilot"] : [`&& prompt=$(cat ${prompt} && printf .)`, `&& { copilot -p "\${prompt%.}"`]),
     `--agent ${AGENT_NAME}`,
     "--no-ask-user --allow-all-tools",
     `--available-tools=${grants.join(",")}`,
@@ -110,6 +121,8 @@ export function argv(invocation: Invocation): CommandLine {
     invocation.model === null ? '${COPILOT_MODEL:+--model "$COPILOT_MODEL"}' : '--model "$1"',
     `--reasoning-effort ${effortOf(invocation.thinking)}`,
     `--usage-output-file ${usage}`,
+    // A prompt file that cannot be opened leaves Copilot unstarted.
+    ...(onStdin ? [`< ${prompt}`] : []),
     // Copilot's stderr is kept in a file as well as said, because a round in a
     // pane reads nothing of the pane. The script exits with Copilot's status.
     `2> ${err}; status=$?; cat ${err} >&2;`,
