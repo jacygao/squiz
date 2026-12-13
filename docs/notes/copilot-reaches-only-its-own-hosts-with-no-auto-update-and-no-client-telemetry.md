@@ -26,9 +26,10 @@ recheck-when: Copilot CLI upgrades past 1.0.125, changes its telemetry, update c
   network is confined.** Copilot 1.0.110 and 1.0.125 reach it whenever
   `COPILOT_HOME` is empty, and the reviewer always starts from a fresh one
   under its round's `session/`.
-- **A confinement that refuses the experiment host still gets a review.** On
-  1.0.125 a reviewer whose connection to it was refused made its tool calls,
-  finished its review and exited 0, like the runs that reached it.
+- **A confinement that blocks the experiment host still gets a review.** On
+  1.0.125 a reviewer whose connection to it was refused, and one whose
+  connection to it was left unanswered, each made its tool calls, finished its
+  review and exited 0 in under a minute, like the runs that reached it.
 
 ## Needs your input
 
@@ -63,12 +64,13 @@ allowlist cannot tell the model host from the telemetry host.
 
 - **One plan, a Copilot Enterprise seat.** Another plan's model and experiment
   hosts were not seen.
-- **The block was a refusal.** The proxy answered the experiment host's
-  `CONNECT` with 403, once, on 1.0.125. A firewall that drops the packets, and
-  leaves Copilot waiting on a connection, was not tried.
+- **Each block was made at the proxy, once, on 1.0.125.** It answered the
+  experiment host's `CONNECT` with 403 in one run, and never answered it in
+  another. A firewall that drops Copilot's own packets to the host, with no
+  proxy in the way, was not tried.
 - **A direct connection shorter than one socket sample, about 50 ms, could have
   been missed.** The proxy sees only connections that honour `HTTPS_PROXY`.
-- **No auto-update host appeared** in the runs without the flags, so the effect
+- **No auto-update host appeared** in the run without the flags, so the effect
   of `--no-auto-update` on its own was not observed. Copilot may check for an
   update less often than once a run.
 - **DNS was not captured.**
