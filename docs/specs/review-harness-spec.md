@@ -1715,7 +1715,7 @@ The rows print in this order:
 | Node | Yes | The Node running squiz is 24 or later. |
 | tmux, Herdr | No | It answers. |
 | The `squiz` link | No, and never a failure | `PATH` holds a link to this squiz. Anything `squiz init` would refuse or change is a warning. |
-| Copilot's copies of squiz | No, and printed only where Copilot has one | Each copy under `<COPILOT_HOME>/installed-plugins/` is this squiz's version. Each copy at another version is a warning. |
+| Copilot's copies of squiz | No, and printed only where Copilot has one | Each copy under `<COPILOT_HOME>/installed-plugins/` is this squiz's version, or Copilot has it disabled in the directory the check runs in. Each copy at another version that Copilot has enabled is a warning. |
 | The reviewer | Yes | Its CLI answers, its model and sign-in check pass as below, and for `pi` the model runs at the configured thinking level. |
 
 The venue's row and the reviewer's row name the main worktree's `.squiz.json`

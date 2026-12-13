@@ -1179,8 +1179,13 @@ function versioned(root: string, version: string): string {
  * COPILOT_HOME that `arrange` fills, with `copilot` on PATH unless `fakes` says
  * otherwise. Never the owner's own ~/.copilot.
  */
-function copiesRow(version: string, arrange: (home: string) => void, fakes: Fakes = { copilot: COPILOT_1_2 }) {
-  const base = context(fakes);
+function copiesRow(
+  version: string,
+  arrange: (home: string) => void,
+  fakes: Fakes = { copilot: COPILOT_1_2 },
+  overrides: Partial<DoctorContext> = {},
+) {
+  const base = context(fakes, overrides);
   const home = join(scratch, `copilot-home-${made}`);
   mkdirSync(home);
   arrange(home);
@@ -1333,9 +1338,93 @@ test("a copy whose plugin.json is missing still holding bin/squiz is named as un
   assert.match(rows[0]?.line ?? "", new RegExp(`^Copilot's squiz: warning: the version of ${escaped(marketplaceCopy(home))} could not be read`, "u"));
 });
 
+/**
+ * A `copilot` that prints its version, and answers `copilot plugin list --json`
+ * with `listing`. Given `where`, it answers so only when run in that directory,
+ * and lists nothing elsewhere, as a project's settings can change the listing.
+ */
+function copilotListing(listing: readonly object[], where?: string): string {
+  return [
+    'if [ "$1" = "--version" ]; then echo "GitHub Copilot CLI 1.2.0."; exit 0; fi',
+    'if [ "$1 $2 $3" = "plugin list --json" ]; then',
+    ...(where === undefined ? [] : [`  if [ "$(pwd -P)" != '${where}' ]; then echo '[]'; exit 0; fi`]),
+    `  printf '%s\\n' '${JSON.stringify(listing)}'`,
+    "  exit 0",
+    "fi",
+    'echo "unexpected: $*" >&2',
+    "exit 64",
+  ].join("\n");
+}
+
+const listed = (marketplace: string, enabled: boolean) => ({ name: "squiz", enabled, source: "installed", marketplace, version: "0.1.0" });
+
+test("#865: a copy Copilot lists as disabled is no warning, and says Copilot runs no hook from it", () => {
+  const { rows, home } = copiesRow("0.2.0", (home) => versioned(marketplaceCopy(home), "0.1.0"), {
+    copilot: copilotListing([listed("squiz", false)]),
+  });
+
+  assert.deepEqual(rows, [{ level: "present", line: `Copilot's squiz: ${marketplaceCopy(home)} is disabled in Copilot, which runs no hook from it` }]);
+});
+
+test("#865: an older copy Copilot lists as enabled is still a warning", () => {
+  const { rows } = copiesRow("0.2.0", (home) => versioned(marketplaceCopy(home), "0.1.0"), {
+    copilot: copilotListing([listed("squiz", true)]),
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.level, "warning", "an enabled copy at another version runs its own hook");
+  assert.match(rows[0]?.line ?? "", /is 0\.1\.0, and this squiz at .* is 0\.2\.0\. Copilot's hook runs its own copy/u);
+});
+
+test("#865: squiz disabled from another marketplace leaves this marketplace's older copy a warning", () => {
+  const { rows } = copiesRow("0.2.0", (home) => versioned(marketplaceCopy(home), "0.1.0"), {
+    copilot: copilotListing([listed("elsewhere", false), listed("squiz", true)]),
+  });
+
+  assert.deepEqual(rows.map((row) => row.level), ["warning"]);
+});
+
+test("#865: where Copilot cannot list its plugins, an older copy is still a warning", () => {
+  const failing = [
+    'if [ "$1" = "--version" ]; then echo "GitHub Copilot CLI 1.2.0."; exit 0; fi',
+    'echo "Failed to list plugins: Failed to read plugin configuration" >&2',
+    "exit 1",
+  ].join("\n");
+  const { rows } = copiesRow("0.2.0", (home) => versioned(marketplaceCopy(home), "0.1.0"), { copilot: failing });
+
+  assert.deepEqual(rows.map((row) => row.level), ["warning"], "a listing that could not be read must not read as disabled");
+});
+
+test("#865: Copilot is asked about its plugins in the directory doctor runs in, whose settings can enable or disable one", () => {
+  const here = directoryOnPath("project");
+  const { rows } = copiesRow(
+    "0.2.0",
+    (home) => versioned(marketplaceCopy(home), "0.1.0"),
+    { copilot: copilotListing([listed("squiz", false)], here) },
+    { directory: here },
+  );
+
+  assert.deepEqual(rows.map((row) => row.level), ["present"]);
+});
+
+test("#865: a lone direct copy Copilot lists as disabled is no warning, and two direct copies are each still compared", () => {
+  const lone = copiesRow("0.2.0", (home) => versioned(directCopy(home), "0.1.0"), { copilot: copilotListing([listed("", false)]) });
+  assert.deepEqual(lone.rows, [{ level: "present", line: `Copilot's squiz: ${directCopy(lone.home)} is disabled in Copilot, which runs no hook from it` }]);
+
+  const two = copiesRow(
+    "0.2.0",
+    (home) => {
+      versioned(directCopy(home), "0.1.0");
+      versioned(join(home, "installed-plugins", "_direct", "squiz-local"), "0.1.0");
+    },
+    { copilot: copilotListing([listed("", false)]) },
+  );
+  assert.deepEqual(two.rows.map((row) => row.level), ["warning", "warning"], "Copilot's listing does not say which direct copy it disabled");
+});
+
 test("a different version in Copilot's copy leaves the exit at 0, and copilot --version is started once", () => {
   const asked = join(scratch, `copilot-asked-${made}`);
-  const base = context({ ...EVERY_FAKE, copilot: `echo asked >> '${asked}'\necho "GitHub Copilot CLI 1.2.0."` });
+  const base = context({ ...EVERY_FAKE, copilot: `[ "$1" = "--version" ] && echo asked >> '${asked}'\necho "GitHub Copilot CLI 1.2.0."` });
   const home = join(scratch, `copilot-home-full-${made}`);
   versioned(marketplaceCopy(home), "0.0.0");
   settingsAt(home, "settings.json", '{"experimental": true}');

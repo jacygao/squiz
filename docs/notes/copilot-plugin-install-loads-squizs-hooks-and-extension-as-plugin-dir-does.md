@@ -44,7 +44,8 @@ recheck-when: Copilot CLI upgrades past 1.0.92, drops direct installs, changes w
 - **Expect Copilot's copy to drift from the link after an update to one runtime
   only.** Copilot runs its own copy, and the link names whichever install ran
   `squiz init`. `squiz doctor` warns of each copy under
-  `<COPILOT_HOME>/installed-plugins/` at another version (§ 7 The setup check).
+  `<COPILOT_HOME>/installed-plugins/` that Copilot has enabled at another
+  version (§ 7 The setup check).
 
 ## Needs your input
 
