@@ -11,15 +11,16 @@
  * names the venue and the reviewer, which every row that reads it shares. Where
  * that reviewer is `pi`, it starts `pi` a second time to ask the thinking level
  * a round runs at, which sends no prompt. Where the reviewer is Copilot, it
- * sends Copilot one prompt to test its sign-in. It
- * reads settings files and plugin manifests, and writes nothing but the
- * temporary directory that prompt runs in, which it removes.
+ * sends Copilot one prompt to test its sign-in. Where Copilot keeps a copy of
+ * squiz, it asks Copilot which plugins it has disabled. It reads settings files
+ * and plugin manifests, and writes nothing but the temporary directory that
+ * prompt runs in, which it removes.
  */
 
 import { spawnSync } from "node:child_process";
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 
 import { configFileName, defaultConfig, projectConfigIn, type Config } from "../config/config.ts";
 import { adapterFor } from "../reviewers/adapters.ts";
@@ -361,7 +362,8 @@ export function pathLink(target: () => string = thisSquiz, directory: () => stri
  *
  * Copilot's hook runs its own copy, so two versions write one state file
  * wherever the two differ. A difference, or a version that cannot be read, is a
- * warning. Nothing prints where Copilot has no copy.
+ * warning. A copy Copilot has disabled runs no hook, so it is named as disabled
+ * and not compared. Nothing prints where Copilot has no copy.
  */
 export function copilotCopies(target: () => string = thisSquiz): Check {
   return (context) => {
@@ -378,6 +380,7 @@ export function copilotCopies(target: () => string = thisSquiz): Check {
       return { level: "warning", line: `Copilot's squiz: warning: ${plugins} could not be read: ${describe(error)}` };
     }
     if (copies.length === 0) return unlisted;
+    const disabled = disabledIn(copies, plugins, context);
     let root: string;
     try {
       root = dirname(dirname(target()));
@@ -385,8 +388,51 @@ export function copilotCopies(target: () => string = thisSquiz): Check {
       return { level: "warning", line: `Copilot's squiz: warning: this squiz could not be found: ${describe(error)}` };
     }
     const ours = manifestOf(root);
-    return [...unlisted, ...copies.flatMap((copy) => compared(copy, manifestOf(copy), root, ours))];
+    return [
+      ...unlisted,
+      ...copies.flatMap((copy) =>
+        disabled.has(copy)
+          ? [{ level: "present" as const, line: `Copilot's squiz: ${copy} is disabled in Copilot, which runs no hook from it` }]
+          : compared(copy, manifestOf(copy), root, ours),
+      ),
+    ];
   };
+}
+
+/**
+ * The copies that `copilot plugin list --json` lists as disabled, asked in the
+ * directory doctor runs in, since a trusted project's settings can enable or
+ * disable a plugin there.
+ *
+ * Copilot lists a marketplace copy, `<marketplace>/squiz`, by its marketplace.
+ * It lists a direct copy with an empty one and nothing naming its directory, so
+ * a direct copy is matched only where it is the only one. Where Copilot's
+ * answer cannot be read, no copy is disabled, and each is compared.
+ */
+function disabledIn(copies: readonly string[], plugins: string, context: DoctorContext): Set<string> {
+  const disabled = new Set<string>();
+  const listed = probe("copilot", ["plugin", "list", "--json"], context);
+  if (listed.outcome !== "answered") return disabled;
+  let entries: unknown;
+  try {
+    entries = JSON.parse(listed.stdout);
+  } catch {
+    return disabled;
+  }
+  if (!Array.isArray(entries)) return disabled;
+  const installed = entries.filter(
+    (entry: unknown): entry is Record<string, unknown> => isRecord(entry) && entry["source"] === "installed" && entry["name"] === "squiz",
+  );
+  const direct = join(plugins, "_direct");
+  const directs = copies.filter((copy) => dirname(copy) === direct);
+  for (const copy of copies) {
+    const isDirect = dirname(copy) === direct;
+    if (isDirect && directs.length !== 1) continue;
+    const marketplace = isDirect ? "" : basename(dirname(copy));
+    const matching = installed.filter((entry) => entry["marketplace"] === marketplace);
+    if (matching.length === 1 && matching[0]?.["enabled"] === false) disabled.add(copy);
+  }
+  return disabled;
 }
 
 /**
