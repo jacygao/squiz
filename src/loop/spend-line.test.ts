@@ -72,8 +72,8 @@ test("an episode no round of which reported anything says so once", () => {
 
 // The state file can hold an empty list, and the composer hands it over as it
 // stands.
-test("an episode that ran no round reports no spend", () => {
-  assert.equal(renderSpendLine([]), "No rounds ran");
+test("#945: an episode that ran no round carries no spend line", () => {
+  assert.equal(renderSpendLine([]), null);
 });
 
 // An amount below the last place printed is still an amount, and the one figure

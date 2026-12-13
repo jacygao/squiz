@@ -42,10 +42,7 @@ const unitsPerCredit = 100;
  * round named as unknown: it spent something the totals do not count.
  */
 export function renderSpendLine(rounds: readonly Spend[]): string | null {
-  // An episode can close having run no round at all, and there is then no spend
-  // to report rather than a spend of nothing.
-  if (rounds.length === 0) return "No rounds ran";
-
+  // An episode that ran no round has no round with a cost, so it has no line.
   const costed = rounds.filter((round) => round !== undefined);
   if (costed.length === 0) return null;
 
