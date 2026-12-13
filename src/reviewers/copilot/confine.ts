@@ -1,7 +1,9 @@
 /**
  * What a Copilot round is handed outside its command line: a `COPILOT_HOME` of
- * its own, holding the agent whose instructions are the charter, and the
- * variables that keep the project and the user out.
+ * its own, holding the agent whose instructions are the charter and the
+ * project's instruction files, and the variables that keep the project and the
+ * user out. The agent file is not on the command line, so the instruction
+ * files add nothing to the prompt argument's size.
  *
  * **`COPILOT_HOME` is the round's session directory, and holds no trusted
  * folders.** Copilot runs a project's hooks and MCP servers only in a folder it
@@ -43,7 +45,7 @@ export function confine(invocation: Invocation, environment: NodeJS.ProcessEnv =
   const agents = join(home, "agents");
   try {
     mkdirSync(agents, { recursive: true });
-    writeFileSync(join(agents, `${AGENT_NAME}.agent.md`), agentFile(charter), "utf8");
+    writeFileSync(join(agents, `${AGENT_NAME}.agent.md`), agentFile(charter, invocation.instructions), "utf8");
   } catch (cause) {
     return { outcome: "failed", reason: `the reviewer's agent could not be written to ${agents}: ${reasonFor(cause)}` };
   }
@@ -71,9 +73,10 @@ export function confine(invocation: Invocation, environment: NodeJS.ProcessEnv =
   };
 }
 
-/** The agent Copilot loads from `<COPILOT_HOME>/agents/`, its body the charter. */
-function agentFile(charter: string): string {
-  return `---\nname: ${AGENT_NAME}\ndescription: Reviews a pull request for squiz.\n---\n\n${charter}`;
+/** The agent Copilot loads from `<COPILOT_HOME>/agents/`, its body the charter and then the instruction files. */
+function agentFile(charter: string, instructions: string): string {
+  const body = instructions === "" ? charter : `${charter}\n\n${instructions}`;
+  return `---\nname: ${AGENT_NAME}\ndescription: Reviews a pull request for squiz.\n---\n\n${body}`;
 }
 
 /**

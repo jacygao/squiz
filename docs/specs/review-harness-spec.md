@@ -669,13 +669,14 @@ finish reach squiz through three calls, `report_finding`, `report_verdict` and
 ### Invocation
 
 **Each round starts one fresh reviewer session.** It holds no state between
-rounds, and it never edits the code under review. It is handed five things:
+rounds, and it never edits the code under review. It is handed six things:
 
 | | |
 |---|---|
 | **A working directory** | The round's snapshot of the head commit (The snapshot, below). |
 | **The change** | Its name, `PR #41` or `the working tree`, the short sha of the base, its description, the files it touches, and the threads the reviewer opened on it, each with its replies and whether it is resolved. |
 | **The charter** | The standing rules for a review. It ships with squiz and is the same every round. |
+| **The project's instructions** | The snapshot's `AGENTS.md` and `CLAUDE.md`, after the charter (below). |
 | **A thinking level** | `thinking` from `.squiz.json` (§ 10 Configuration), set on every run, so it never comes from the CLI's own configuration. |
 | **A model** | `model` from `.squiz.json`, in the CLI's spelling, or none, which leaves the CLI on the user's default. |
 
@@ -714,6 +715,18 @@ R  src/old.ts -> src/new.ts           +1 -1
 
 The reviewer reads each file's change with `git_diff`. No stage selects or
 budgets the files it opens.
+
+**The project's instructions are the `AGENTS.md` and `CLAUDE.md` at the top of
+the snapshot.** Either reviewer is handed the same text of them after the
+charter, `AGENTS.md` first:
+
+- A file that is a link to the other is handed once.
+- A link whose target is outside the snapshot is not followed.
+- Past its first 64 KiB a file is cut, and the reviewer is told to read the rest.
+- A file whose first 64 KiB hold a NUL byte is not handed.
+
+A file that is there and not handed is named, with why, in its place. Where the
+snapshot holds neither, the charter is handed alone.
 
 ### The reviewer session
 
@@ -891,11 +904,13 @@ adapters, every round, with no setting to change it:
   the temporary directory.
 
 **Nothing from the tree under review or the repository's local config reaches
-the reviewer but `AGENTS.md`**, and for `pi`, `CLAUDE.md`. That leaves out:
+the reviewer but the project's instructions** (Invocation). That leaves out:
 
 - the repository's hooks, filters and `core.autocrlf`;
 - the tree's `.pi/` configuration;
-- the tree's Copilot hooks, MCP servers, instruction files, skills and agents.
+- every instruction file the reviewer's CLI would load by itself, the user's
+  own included;
+- the tree's Copilot hooks, MCP servers, skills and agents.
 
 No `pi` extension and no MCP server runs but squiz's own, and Copilot's
 built-in GitHub MCP server is off. The charter is the Copilot reviewer's system

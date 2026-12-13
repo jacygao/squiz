@@ -7,23 +7,40 @@
  * exactly as `pi --list-models` lists it, and anything else fails the round
  * before `pi` starts.
  *
+ * It also writes the project's instruction files where the command line
+ * expects them.
+ *
  * Nothing here throws. Every outcome is a value the caller reads.
  */
 
 import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import type { Confinement, Invocation } from "../adapter.ts";
+import { instructionsFile } from "./argv.ts";
 
 // Listing reads the user's model catalogue and makes no model request.
 const LIST_TIMEOUT_MS = 30_000;
 
 /**
- * Check the configured model against what `pi` lists, run as the round runs it.
- * `environment` is the round host's own, where `pi` and its credentials are
- * found. `pi` is handed nothing outside its command line, so a round that passes
- * adds nothing to its environment.
+ * Write the instruction files, and check the configured model against what
+ * `pi` lists, run as the round runs it. `environment` is the round host's own,
+ * where `pi` and its credentials are found. A round that passes adds nothing to
+ * `pi`'s environment.
  */
 export function confine(invocation: Invocation, environment: NodeJS.ProcessEnv = process.env): Confinement {
+  if (invocation.instructions !== "") {
+    const file = instructionsFile(invocation);
+    try {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, invocation.instructions, "utf8");
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      return { outcome: "failed", reason: `the project's instruction files could not be written to ${file}: ${reason}` };
+    }
+  }
+
   const model = invocation.model;
   if (model === null) return { outcome: "prepared", environment: {} };
 

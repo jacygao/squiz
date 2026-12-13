@@ -7,6 +7,7 @@ import { copilot } from "./adapter.ts";
 const invocation: Invocation = {
   directory: "/tmp/squiz/worktree",
   charterFile: "/tmp/squiz/plugin/charter.md",
+  instructions: "",
   prompt: "Review pull request 142.",
   sessionDirectory: ".squiz/7/rounds/1/session",
   promptFile: ".squiz/7/rounds/1/prompt.md",

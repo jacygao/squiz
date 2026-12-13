@@ -284,6 +284,7 @@ function invocationIn(tree: string): Invocation {
   return {
     directory: tree,
     charterFile,
+    instructions: "",
     prompt: composePrompt({ change, changes: changedFilesOf(tree), threads: [thread] }),
     sessionDirectory,
     promptFile: ".squiz/104/rounds/1/prompt.md",

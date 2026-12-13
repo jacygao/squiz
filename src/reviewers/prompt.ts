@@ -8,8 +8,8 @@
  *
  * Three things are deliberately absent. The charter reaches the reviewer
  * separately and is the same every round, so nothing here restates it.
- * `AGENTS.md` and `CLAUDE.md` are not carried, because the reviewer's CLI
- * discovers and loads both itself and a second copy goes stale. Nothing names
+ * `AGENTS.md` and `CLAUDE.md` are not carried, because they reach the reviewer
+ * after the charter, and a second copy here would hand them twice. Nothing names
  * the round or what happened in an earlier one: each round is a fresh process,
  * and the threads are the whole of what it knows about the rounds before it.
  */

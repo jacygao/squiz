@@ -24,6 +24,7 @@ function fixture(t: TestContext): Fixture {
   const invocation: Invocation = {
     directory: tree,
     charterFile: join(root, "charter.md"),
+    instructions: "",
     prompt: "Review pull request 142.",
     sessionDirectory: ".squiz/7/rounds/1/session",
     promptFile: ".squiz/7/rounds/1/prompt.md",

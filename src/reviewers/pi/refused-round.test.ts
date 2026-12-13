@@ -140,6 +140,7 @@ function invocationIn(tree: string): Invocation {
   return {
     directory: tree,
     charterFile,
+    instructions: "",
     prompt: "# Review pull request #1\n\nReach for the calls.",
     sessionDirectory: ".squiz/agent-1/session",
     promptFile: ".squiz/1/rounds/1/prompt.md",

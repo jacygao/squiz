@@ -238,6 +238,7 @@ function invocationIn(tree: string): Invocation {
   return {
     directory: tree,
     charterFile: join(tree, "charter.md"),
+    instructions: "",
     prompt: "Review pull request 142.",
     sessionDirectory: join(tree, ".squiz/142/rounds/1/session"),
     promptFile: join(tree, ".squiz/142/rounds/1/prompt.md"),

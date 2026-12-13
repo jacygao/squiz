@@ -53,6 +53,7 @@ function invocationIn(tree: string): Invocation {
   return {
     directory: tree,
     charterFile,
+    instructions: "",
     prompt: "# Review pull request #1\n\nCall each history tool once.",
     sessionDirectory: sessionIn(tree),
     promptFile: ".squiz/1/rounds/1/prompt.md",

@@ -157,6 +157,8 @@ type Setup = {
   readonly sessionBackends?: Backends;
   /** The GitHub venue where not given. */
   readonly venue?: Venue;
+  /** An `AGENTS.md` the head commit holds, and what the worktree holds in it after that commit. */
+  readonly agentsMd?: { readonly committed: string; readonly uncommitted: string };
 };
 
 /** One round after the first: what happened before it, and the reviewer it runs. */
@@ -438,8 +440,10 @@ async function runInFixture(setup: Setup): Promise<Ran> {
     for (let at = 1; at <= (setup.moreFiles ?? 0); at += 1) {
       await writeFile(join(worktree, "src", "ui", `more-${at}.ts`), `// file ${at}\n`, "utf8");
     }
+    if (setup.agentsMd !== undefined) await writeFile(join(worktree, "AGENTS.md"), setup.agentsMd.committed, "utf8");
     git(worktree, ["add", "."]);
     git(worktree, ["commit", "--quiet", "--message", "the change under review"]);
+    if (setup.agentsMd !== undefined) await writeFile(join(worktree, "AGENTS.md"), setup.agentsMd.uncommitted, "utf8");
     if (setup.detached === true) git(worktree, ["checkout", "--quiet", "--detach", "HEAD"]);
     const head = headIn(worktree) ?? assert.fail("the fixture's own commit must read back");
 
@@ -1048,6 +1052,17 @@ test("the first round of a first episode posts its finding, is handed no thread,
 test("the prompt the round hands the reviewer tells it what the history tools are for", async () => {
   const ran = await runInFixture({ answers: POSTING, reviewer: reviews({}) });
   assert.match(ran.invocations[0]?.prompt ?? "", /^## History$/mu);
+});
+
+test("the reviewer is handed the AGENTS.md the head commit holds, not the worktree's edit of it (#978)", async () => {
+  const ran = await runInFixture({
+    answers: POSTING,
+    reviewer: reviews({}),
+    agentsMd: { committed: "Committed rule.\n", uncommitted: "Uncommitted rule.\n" },
+  });
+  const instructions = ran.invocations[0]?.instructions ?? "";
+  assert.match(instructions, /Committed rule\./u);
+  assert.doesNotMatch(instructions, /Uncommitted rule\./u);
 });
 
 /**
