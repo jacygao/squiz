@@ -18,8 +18,7 @@
 import type { ReviewThread, ThreadComment } from "../venues/github/threads.ts";
 import type { Change, ClosingIssue } from "../venues/venue.ts";
 
-// At most 20,000 characters of criteria, in a prompt some reviewer CLIs take as
-// one argument of at most 128 KiB.
+// At most 20,000 characters of criteria, so no closing issue grows the prompt without bound.
 const MOST_ISSUES = 5;
 const MOST_CHARACTERS = 4_000;
 
