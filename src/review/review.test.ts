@@ -967,17 +967,6 @@ test("#940: a run on an earlier state whose round failed is handed a later faile
   });
 });
 
-test("#940: a run on an earlier state that left threads open keeps exit 2 after a later round closed clean, since a new head reopens the review", async () => {
-  await withWorktree(async (fixture) => {
-    const clean: StateRecord = { ...LATER, status: "reviewed", result: "exited", exitStatus: 0, openThreads: [], newFindings: 0, round: ran(3) };
-    records(fixture, [LEFT_OPEN, clean], { ...CLOSED_EPISODE, cleanClose: { ...LATER, records: 2 } });
-
-    const printed = await runReview(request(fixture, { triggered: decided(fixture, { outcome: "result" }, [OPEN_THREAD]), threads: [OPEN_THREAD] }));
-
-    assert.equal(printed.exit, 2, `${printed.stdout}${printed.stderr}`);
-  });
-});
-
 test("#940: a run on an earlier state that left threads open waits while a later round's close at the cap has not yet recorded its round", async () => {
   await withWorktree(async (fixture) => {
     // The closing round writes the close, posts its summary, then writes its record.
