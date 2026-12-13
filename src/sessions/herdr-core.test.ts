@@ -12,7 +12,7 @@ import {
   type CoreOptions,
 } from "./herdr-core.ts";
 import { identityOf } from "./process.ts";
-import { coreRefusal, coreResult, startFakeCore, type CoreAnswer, type FakeCore as Core } from "../testing/fake-herdr-core.ts";
+import { closing, coreRefusal, coreResult, startFakeCore, type CoreAnswer, type FakeCore as Core } from "../testing/fake-herdr-core.ts";
 
 const BOUND_MS = 10_000;
 
@@ -48,6 +48,7 @@ function commandIn(fake: FakeCore, more: Partial<CoreCommand> = {}): CoreCommand
     program: "pi",
     arguments: ["--first", "two words"],
     parent: { terminal: "t3", socket: fake.socket },
+    startsWithinMs: 5_000,
     ...more,
   };
 }
@@ -118,7 +119,8 @@ test("#998: the terminal reports working before the reviewer prints, and every a
 
 test("#998: the program is found on the PATH its variables give, or the caller's, and the reviewer gets that PATH", async () => {
   await withFakeCore({ "terminal.run": [{ runs: "t9" }] }, async (fake) => {
-    const given = `/nowhere:${fake.directory}`;
+    // The gate runs the system's commands by name, as on any PATH a caller has.
+    const given = `/nowhere:${fake.directory}:/usr/bin:/bin`;
     const started = startInHerdrCore(commandIn(fake, { variables: { PATH: given } }), {
       ...fake.options,
       environment: { PATH: "/nowhere" },
@@ -162,6 +164,7 @@ test("#998: a socket no herdr-core answers on is refused", () => {
         program: "/bin/sh",
         arguments: [],
         parent: { terminal: "t3", socket: join(empty, "none.sock") },
+        startsWithinMs: 5_000,
       },
       { environment: {}, boundMs: BOUND_MS },
     );
@@ -201,6 +204,34 @@ test("#998: a run that does not answer within the bound failed, and is not waite
     assert.equal(started.outcome, "failed", JSON.stringify(started));
     assert.match("reason" in started ? started.reason : "", /300ms/u);
     assert.ok(elapsedMs < 5_000, `herdr-core was waited on for ${elapsedMs}ms`);
+  });
+});
+
+// herdr-core may have started the terminal before the reply was lost, and the
+// terminal outlives the coding agent, so nothing else would ever stop it.
+test("#998: a run whose answer is lost after herdr-core started it never lets the reviewer run", async () => {
+  await withFakeCore({ "terminal.run": [{ runs: "t9", sleepMs: 30_000 }] }, async (fake) => {
+    const started = startInHerdrCore(commandIn(fake), { ...fake.options, boundMs: 300 });
+    assert.equal(started.outcome, "failed", JSON.stringify(started));
+
+    const [pid = 0] = fake.pids();
+    for (let tries = 0; tries < 200 && identityOf(pid, BOUND_MS).outcome !== "gone"; tries += 1) {
+      await new Promise((settle) => setTimeout(settle, 25));
+    }
+    assert.equal(identityOf(pid, BOUND_MS).outcome, "gone", "what herdr-core started was still running");
+    assert.equal(fake.screen(), "", "the reviewer ran");
+  });
+});
+
+test("#998: a terminal whose command never starts failed once its wait ran out, and the terminal is closed", async () => {
+  await withFakeCore({ "terminal.run": [coreResult({ address: "t9", pid: process.pid })], ...closing("t9") }, (fake) => {
+    const started = startInHerdrCore(commandIn(fake, { startsWithinMs: 300 }), fake.options);
+
+    assert.deepEqual(started, { outcome: "failed", reason: "the command did not start in the terminal within 300ms" });
+    assert.deepEqual(
+      fake.calls().map(({ method }) => method),
+      ["terminal.run", "terminal.kill", "terminal.rm", "terminal.get"],
+    );
   });
 });
 

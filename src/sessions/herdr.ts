@@ -11,22 +11,18 @@
  *   ran. A pane this module opened is closed before it says so, and named where
  *   the close could not be confirmed.
  *
- * **Herdr execs the pane's argv itself, with no shell, and that argv is a gate.**
- * The gate is a `/bin/sh` that writes its pid, waits for the gate to open, and
- * then becomes the command. The gate opens only once the leader has been read,
- * so a command that would exit at once is still running when it is read, and a
- * start that fails never lets the command run.
+ * **Herdr execs the pane's argv itself, with no shell, and that argv is a gate**,
+ * opened only once the pane's process is confirmed to be the gate's.
  *
  * Every call goes to the socket `HERDR_SOCKET_PATH` names, synchronously, since
- * the start is synchronous throughout. Herdr is
- * before 1.0. Each answer is read field by field, and one that cannot be read
+ * the start is synchronous throughout. Herdr is before 1.0. Each answer is read field by field, and one that cannot be read
  * is a failure, never a pane. Nothing here throws.
  */
 
-import { accessSync, constants, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { accessSync, constants, statSync } from "node:fs";
+import { resolve } from "node:path";
 
+import { dropGate, gatedArgv, gatedPid, makeGate, openGate, type Gate } from "./gate.ts";
 import { identityOf, type ProcessIdentity } from "./process.ts";
 import { callSocket } from "./socket-call.ts";
 
@@ -92,15 +88,10 @@ export function startInHerdrPane(command: PaneCommand, options: HerdrOptions): P
     command.program.includes("/") ? command.program : onPath(command.program, path ?? "", command.directory);
   if (program === undefined) return { outcome: "refused", reason: `there is no ${command.program} on the path` };
   const variables = { ...(path === undefined ? {} : { PATH: path }), ...command.variables };
-  let gate: string;
-  try {
-    gate = mkdtempSync(join(tmpdir(), "squiz-gate-"));
-  } catch (cause) {
-    return { outcome: "refused", reason: `no gate could be made to hold the command back: ${String(cause)}` };
-  }
-  const started = startBehind(gate, { ...command, program, variables }, options);
-  // An opened gate is the command's to remove, on its way to running.
-  if (started.outcome !== "started") rmSync(gate, { recursive: true, force: true });
+  const made = makeGate();
+  if (made.outcome === "failed") return { outcome: "refused", reason: made.reason };
+  const started = startBehind(made.gate, { ...command, program, variables }, options);
+  if (started.outcome !== "started") dropGate(made.gate);
   return started;
 }
 
@@ -115,34 +106,10 @@ export function closeHerdrPane(pane: string, options: HerdrOptions): PaneClose {
   return { outcome: "failed", reason: `pane.close: ${closeSaid}; then pane.get: ${afterSaid}` };
 }
 
-/**
- * The pane's argv: `/bin/sh -c GATE <gate> <polls> <program> <arguments…>`.
- *
- * It writes its pid to `<gate>/pid`, or `<gate>/absent` where the program is not
- * on its path. It then waits for `<gate>/go`, removes the gate, and becomes the program. It gives
- * up after `<polls>` waits without ever running the program, so a start that
- * failed and could not close its pane still runs nothing.
- */
-const GATE = [
-  'd=$0; n=$1; shift',
-  'command -v "$1" >/dev/null 2>&1 || { : > "$d/absent"; exit 127; }',
-  'echo $$ > "$d/pid.part" && mv "$d/pid.part" "$d/pid" || exit 125',
-  'while [ ! -e "$d/go" ]; do n=$((n - 1)); [ "$n" -gt 0 ] || exit 125; sleep 0.05; done',
-  'rm -f "$d/go" "$d/pid"; rmdir "$d" 2>/dev/null',
-  'exec "$@"',
-].join("; ");
-
-const GATE_POLL_MS = 50;
-
-// Longer than every step between the pid appearing and the gate opening, each
-// of which is bounded once.
-const GATE_HOLDS_BOUNDS = 4;
-
-function startBehind(gate: string, command: PaneCommand, options: HerdrOptions): PaneStart {
-  const polls = Math.ceil((GATE_HOLDS_BOUNDS * options.boundMs) / GATE_POLL_MS);
+function startBehind(gate: Gate, command: PaneCommand, options: HerdrOptions): PaneStart {
   const root = {
     type: "pane",
-    command: ["/bin/sh", "-c", GATE, gate, String(polls), command.program, ...command.arguments],
+    command: gatedArgv(gate, options.boundMs, command.program, command.arguments),
     cwd: command.directory,
     env: command.variables ?? {},
     label: command.name,
@@ -167,7 +134,7 @@ function startBehind(gate: string, command: PaneCommand, options: HerdrOptions):
     return { outcome: "failed", reason: `layout.apply named no pane: ${JSON.stringify(created.result)}` };
   }
 
-  const pid = gatedPid(gate, command);
+  const pid = gatedPid(gate, command.program, command.startsWithinMs, "pane");
   if (pid.outcome !== "read") return abandon(pane, pid.reason, options);
   const leader = identityOf(pid.pid, options.boundMs);
   if (leader.outcome === "gone") return abandon(pane, `the command ${pid.pid} had gone before its gate opened`, options);
@@ -181,11 +148,8 @@ function startBehind(gate: string, command: PaneCommand, options: HerdrOptions):
     const reason = `the pane's process is ${info.shell} in the foreground group ${info.group}, not the command's ${pid.pid}`;
     return abandon(pane, reason, options);
   }
-  try {
-    writeFileSync(join(gate, "go"), "");
-  } catch (cause) {
-    return abandon(pane, `the gate could not be opened: ${String(cause)}`, options);
-  }
+  const unopened = openGate(gate);
+  if (unopened !== undefined) return abandon(pane, unopened, options);
   return { outcome: "started", pane, leader: leader.identity };
 }
 
@@ -208,38 +172,6 @@ function abandon(pane: string, reason: string, options: HerdrOptions): PaneStart
   const closed = closeHerdrPane(pane, options);
   if (closed.outcome === "closed") return { outcome: "failed", reason };
   return { outcome: "failed", reason: `${reason}; and ${closed.reason}`, paneLeftOpen: pane };
-}
-
-/** Block this thread for `ms`. The start is synchronous throughout, so there is nothing to yield to. */
-function pause(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-type PidRead = { readonly outcome: "read"; readonly pid: number } | { readonly outcome: "unknown"; readonly reason: string };
-
-/** The pid the gate wrote, once it has. */
-function gatedPid(gate: string, command: PaneCommand): PidRead {
-  const until = Date.now() + command.startsWithinMs;
-  for (;;) {
-    if (existsSync(join(gate, "absent"))) {
-      return { outcome: "unknown", reason: `the pane found no ${command.program} on its path` };
-    }
-    let written: string | undefined;
-    try {
-      written = readFileSync(join(gate, "pid"), "utf8").trim();
-    } catch {
-      written = undefined;
-    }
-    if (written !== undefined) {
-      const pid = Number(written);
-      if (isPid(pid)) return { outcome: "read", pid };
-      return { outcome: "unknown", reason: `the gate wrote ${JSON.stringify(written)}, which is no pid` };
-    }
-    if (Date.now() >= until) {
-      return { outcome: "unknown", reason: `the command did not start in the pane within ${command.startsWithinMs}ms` };
-    }
-    pause(GATE_POLL_MS);
-  }
 }
 
 type InfoRead =

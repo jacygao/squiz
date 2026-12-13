@@ -97,8 +97,9 @@ export type SessionStart = {
       readonly leftOpen?: LeftOpen;
       /**
        * There where the command may have run before the start failed. Absent
-       * where it cannot have: a Herdr pane runs it only once its gate opens,
-       * which is the last step of a start that succeeded.
+       * where it cannot have: a herdr-core terminal or a Herdr pane runs it
+       * only once its gate opens, which is the last step of a start that
+       * succeeded.
        */
       readonly mayHaveRun?: true;
     }
@@ -131,6 +132,7 @@ export async function startSession(
       program: request.inPane.program,
       arguments: request.inPane.arguments,
       parent,
+      startsWithinMs: request.startsWithinMs,
       ...(request.variables === undefined ? {} : { variables: request.variables }),
     };
     const started = (backends.herdrCore ?? startInHerdrCore)(command, { environment, boundMs });
@@ -141,8 +143,7 @@ export async function startSession(
     if (started.outcome === "failed") {
       const leftOpen: LeftOpen | undefined =
         started.terminalLeftOpen === undefined ? undefined : { backend: "herdr-core", terminal: started.terminalLeftOpen, socket: parent.socket };
-      // herdr-core runs the command as it answers, so a start that failed after that may have run it.
-      return failure("herdr-core", started.reason, leftOpen, true, refusals);
+      return failure("herdr-core", started.reason, leftOpen, false, refusals);
     }
     refusals.push({ backend: "herdr-core", reason: started.reason });
   }

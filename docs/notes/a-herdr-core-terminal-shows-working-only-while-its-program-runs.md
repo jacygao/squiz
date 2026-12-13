@@ -17,13 +17,13 @@ recheck-when: herdr-core changes how it reads OSC 7501, what status a finished t
 
 ## Decisions
 
-- **Start the reviewer as `/bin/sh -c 'printf <OSC 7501 working>; exec "$@"' sh
-  <program> <argument>…`.** herdr-core showed `status: {app: squiz, state:
-  working}` from the `printf`, and kept it after the `exec` while the program
-  ran and reported nothing. The program kept the shell's pid, which is the pid
-  `terminal.run` answers with, so the leader squiz signals is the reviewer. A
-  non-interactive `sh` reads no startup file, and `"$@"` hands every argument
-  on as given.
+- **Have the `/bin/sh` that starts the reviewer `printf` the sequence just
+  before it `exec`s the reviewer.** herdr-core showed `status: {app: squiz,
+  state: working}` from the `printf`, and kept it after the `exec` while the
+  program ran and reported nothing. The program kept the shell's pid, which is
+  the pid `terminal.run` answers with, so the leader squiz signals is the
+  reviewer. A non-interactive `sh` reads no startup file, and `"$@"` hands
+  every argument on as given.
 - **Report no done.** Once the program exited, `status` was `null` and the
   entry left the agents list at once, so a done written as the reviewer ends
   would show for no time a person could see. The round host stops the reviewer

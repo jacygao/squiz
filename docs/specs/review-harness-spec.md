@@ -1933,10 +1933,10 @@ goes on in the round host, and the next run returns its result.
 round.** A reviewer that ran is charged what its report file says, however its
 attempt ended. An attempt is charged a floor, zero where the file reports none,
 where it was a start that failed after the reviewer may have run, or one the
-harness threw out of. A tmux window, a herdr-core terminal, and a child whose
-identity could not be read, may have run. A failed Herdr start spends nothing.
-A Copilot usage line is kept as Copilot's total, a Copilot round with no cost
-counts nothing, and dollars and AI credits bound nothing.
+harness threw out of. A tmux window, and a child whose identity could not be
+read, may have run. A failed Herdr or herdr-core start spends nothing. A Copilot usage line is
+kept as Copilot's total, a Copilot round with no cost counts nothing, and dollars
+and AI credits bound nothing.
 
 **The bound is read when an attempt records what it spent**, and the attempt that
 reaches it closes the episode, whether it reviewed or failed. A round that

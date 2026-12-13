@@ -123,6 +123,7 @@ test("#998: given the coding agent's herdr-core terminal, the session starts und
       program: "agent",
       arguments: ["--interactive", "two words"],
       parent: codingAgent,
+      startsWithinMs: 5_000,
       variables,
     },
     options: { environment: { ...insideBoth, PATH: "/usr/bin" }, boundMs: BOUND_MS },
@@ -157,8 +158,8 @@ test("#998: herdr-core refusing outside Herdr and tmux falls back to a child wit
   assert.deepEqual(backendsCalled(calls), ["herdrCore", "child"]);
 });
 
-// herdr-core runs the command as it answers, so a start that failed may have run it.
-test("#998: herdr-core failing is returned with its terminal, as one that may have run, and nothing else is started", async () => {
+// herdr-core runs the command behind a gate the start opens last, so a start that failed never ran it.
+test("#998: herdr-core failing is returned with its terminal, as one that never ran, and nothing else is started", async () => {
   const { backends, calls } = fakes({
     herdrCore: { outcome: "failed", reason: "ps did not answer", terminalLeftOpen: "t9" },
   });
@@ -168,7 +169,6 @@ test("#998: herdr-core failing is returned with its terminal, as one that may ha
     backend: "herdr-core",
     reason: "ps did not answer",
     leftOpen: { backend: "herdr-core", terminal: "t9", socket: "/core/default.sock" },
-    mayHaveRun: true,
     refusals: [],
   });
   assert.deepEqual(backendsCalled(calls), ["herdrCore"]);

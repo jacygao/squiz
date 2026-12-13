@@ -8,17 +8,17 @@
  *   leader is known.
  * - **Refused**: herdr-core started nothing, for certain, so the caller can
  *   start the command somewhere else without running it twice.
- * - **Failed**: anything else. The command may be running, and where the
- *   terminal is known it is named for the caller to close.
+ * - **Failed**: anything else. A terminal may have started, but the command
+ *   never ran. A terminal this module knows of is closed before it says so,
+ *   and named where the close could not be confirmed.
  *
  * **The terminal outlives the coding agent's program and types nothing into
  * it.** The caller owns the command's lifetime and stops it itself, and a note
  * herdr-core typed into the coding agent would read as the person's input.
  *
- * **The command runs under a `/bin/sh` that reports working and then execs it.**
- * herdr-core shows a terminal's state only from what its program writes, and a
- * non-interactive `sh` reads no startup file and hands its arguments on as
- * given. The command keeps the shell's pid, which herdr-core names.
+ * **The terminal's program is a gate**, opened only once its pid is the one
+ * herdr-core names. The gate then reports working and becomes the command,
+ * since herdr-core shows a terminal's state only from what its program writes.
  *
  * Every call goes to the socket the coding agent's terminal was given, because
  * the caller runs outside every terminal of herdr-core and could not find it
@@ -26,6 +26,7 @@
  * a failure, never a terminal. Nothing here throws.
  */
 
+import { dropGate, gatedArgv, gatedPid, makeGate, openGate, type Gate } from "./gate.ts";
 import { onPath } from "./herdr.ts";
 import { identityOf, type ProcessIdentity } from "./process.ts";
 import { callSocket } from "./socket-call.ts";
@@ -49,6 +50,8 @@ export type CoreCommand = {
   readonly arguments: readonly string[];
   /** The coding agent's terminal, which the agents list shows the command under. */
   readonly parent: HerdrCoreTerminal;
+  /** How long the gate may take to start running once herdr-core has answered. */
+  readonly startsWithinMs: number;
   /** Set in the command's environment, over herdr-core's own and the caller's `PATH`. */
   readonly variables?: Readonly<Record<string, string>>;
 };
@@ -65,8 +68,8 @@ export function isHerdrCoreTerminal(id: string): boolean {
   return /^t[0-9a-z]{1,9}$/u.test(id);
 }
 
-/** Reports working, as OSC 7501 asks, then becomes the command. */
-const WORKING = `printf '\\033]7501;state=working:app=squiz\\033\\\\'; exec "$@"`;
+/** Reports working, as OSC 7501 asks. */
+const WORKING = `printf '\\033]7501;state=working:app=squiz\\033\\\\'`;
 
 // Each was seen to leave no terminal behind: a program or directory that is
 // not there, a parent herdr-core does not have, and a name a live terminal holds.
@@ -80,9 +83,17 @@ export function startInHerdrCore(command: CoreCommand, options: CoreOptions): Co
     command.program.includes("/") ? command.program : onPath(command.program, path ?? "", command.directory);
   if (program === undefined) return { outcome: "refused", reason: `there is no ${command.program} on the path` };
   const env = { ...(path === undefined ? {} : { PATH: path }), ...command.variables };
+  const made = makeGate();
+  if (made.outcome === "failed") return { outcome: "refused", reason: made.reason };
+  const started = startBehind(made.gate, { ...command, program }, env, options);
+  if (started.outcome !== "started") dropGate(made.gate);
+  return started;
+}
 
-  const run = call(command.parent.socket, "terminal.run", {
-    argv: ["/bin/sh", "-c", WORKING, "sh", program, ...command.arguments],
+function startBehind(gate: Gate, command: CoreCommand, env: Readonly<Record<string, string>>, options: CoreOptions): CoreStart {
+  const { socket } = command.parent;
+  const run = call(socket, "terminal.run", {
+    argv: gatedArgv(gate, options.boundMs, command.program, command.arguments, WORKING),
     name: command.name,
     cwd: command.directory,
     parent: command.parent.terminal,
@@ -99,22 +110,31 @@ export function startInHerdrCore(command: CoreCommand, options: CoreOptions): Co
   if (run.outcome === "unknown") return { outcome: "failed", reason: `terminal.run: ${run.reason}` };
 
   const address = field(run.result, "address");
-  const pid = field(run.result, "pid");
   if (typeof address !== "string" || address === "") {
     return { outcome: "failed", reason: `terminal.run named no terminal: ${JSON.stringify(run.result)}` };
   }
-  if (!isPid(pid)) {
-    return { outcome: "failed", reason: `terminal.run named no process: ${JSON.stringify(run.result)}`, terminalLeftOpen: address };
+  const terminal = { terminal: address, socket };
+  const named = field(run.result, "pid");
+  const pid = gatedPid(gate, command.program, command.startsWithinMs, "terminal");
+  if (pid.outcome !== "read") return abandon(terminal, pid.reason, options);
+  // herdr-core answers with the pid of the terminal's program, which is the gate
+  // only where the terminal is the one this start made.
+  if (named !== pid.pid) {
+    return abandon(terminal, `herdr-core named ${JSON.stringify(named)} as the terminal's process, not the command's ${pid.pid}`, options);
   }
-  const leader = identityOf(pid, options.boundMs);
-  // A command that has exited ran, and what it left behind is the caller's to
-  // read. The second it was found gone stands in for its start, and names no
-  // process running now.
-  if (leader.outcome === "gone") {
-    return { outcome: "started", terminal: address, leader: { pid, startedAt: Math.floor(Date.now() / 1_000) } };
-  }
-  if (leader.outcome === "unknown") return { outcome: "failed", reason: leader.reason, terminalLeftOpen: address };
+  const leader = identityOf(pid.pid, options.boundMs);
+  if (leader.outcome === "gone") return abandon(terminal, `the command ${pid.pid} had gone before its gate opened`, options);
+  if (leader.outcome === "unknown") return abandon(terminal, leader.reason, options);
+  const unopened = openGate(gate);
+  if (unopened !== undefined) return abandon(terminal, unopened, options);
   return { outcome: "started", terminal: address, leader: leader.identity };
+}
+
+/** Close a terminal a start made and could not finish, and say why the start failed. */
+function abandon(terminal: HerdrCoreTerminal, reason: string, options: CoreOptions): CoreStart {
+  const closed = closeHerdrCoreTerminal(terminal, options.boundMs);
+  if (closed.outcome === "closed") return { outcome: "failed", reason };
+  return { outcome: "failed", reason: `${reason}; and ${closed.reason}`, terminalLeftOpen: terminal.terminal };
 }
 
 /**
@@ -195,8 +215,4 @@ function describe(answer: Answer): string {
 function field(value: unknown, name: string): unknown {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
   return (value as Record<string, unknown>)[name];
-}
-
-function isPid(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value > 0;
 }
