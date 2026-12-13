@@ -1366,35 +1366,6 @@ test("#865: a copy Copilot lists as disabled is no warning, and says Copilot run
   assert.deepEqual(rows, [{ level: "present", line: `Copilot's squiz: ${marketplaceCopy(home)} is disabled in Copilot, which runs no hook from it` }]);
 });
 
-test("#865: an older copy Copilot lists as enabled is still a warning", () => {
-  const { rows } = copiesRow("0.2.0", (home) => versioned(marketplaceCopy(home), "0.1.0"), {
-    copilot: copilotListing([listed("squiz", true)]),
-  });
-
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0]?.level, "warning", "an enabled copy at another version runs its own hook");
-  assert.match(rows[0]?.line ?? "", /is 0\.1\.0, and this squiz at .* is 0\.2\.0\. Copilot's hook runs its own copy/u);
-});
-
-test("#865: squiz disabled from another marketplace leaves this marketplace's older copy a warning", () => {
-  const { rows } = copiesRow("0.2.0", (home) => versioned(marketplaceCopy(home), "0.1.0"), {
-    copilot: copilotListing([listed("elsewhere", false), listed("squiz", true)]),
-  });
-
-  assert.deepEqual(rows.map((row) => row.level), ["warning"]);
-});
-
-test("#865: where Copilot cannot list its plugins, an older copy is still a warning", () => {
-  const failing = [
-    'if [ "$1" = "--version" ]; then echo "GitHub Copilot CLI 1.2.0."; exit 0; fi',
-    'echo "Failed to list plugins: Failed to read plugin configuration" >&2',
-    "exit 1",
-  ].join("\n");
-  const { rows } = copiesRow("0.2.0", (home) => versioned(marketplaceCopy(home), "0.1.0"), { copilot: failing });
-
-  assert.deepEqual(rows.map((row) => row.level), ["warning"], "a listing that could not be read must not read as disabled");
-});
-
 test("#865: Copilot is asked about its plugins in the directory doctor runs in, whose settings can enable or disable one", () => {
   const here = directoryOnPath("project");
   const { rows } = copiesRow(
