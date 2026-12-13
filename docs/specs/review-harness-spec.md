@@ -1372,7 +1372,7 @@ contract sets out. The exit status says what happened:
 | 0 | A round reviewed this state and nothing is open. The episode is closed, and its summary is posted. Or the pull request is a draft. |
 | 1 | The review could not run. |
 | 2 | Threads are open, and rounds remain. |
-| 3 | The round cap or the token bound closed the episode with threads open. Or it closed the episode without a round reviewing this state, whatever is open. Or a failed round closed it after this state's round left threads open. |
+| 3 | The round cap or the token bound closed the episode with threads open. Or it closed the episode without a round reviewing this state, whatever is open. Or it closed the episode after this state's round left threads open. |
 | 4 | The review goes on in the round host, and the run's wait ended first. |
 
 These are the only statuses `squiz review` gives. A caller reads any other, such
@@ -1456,11 +1456,15 @@ output, so the line saying why it failed is the heading, as `Squiz did not
 review PR #41 at 3f9c2e0: the reviewer was killed at its 900-second bound, and
 the round recorded no findings.`, and stderr says where its failure comment
 went. Where the close has no summary on the pull request, the paragraph does not
-claim one. A run whose own state a round reviewed and left threads open before
-the failed round closed the episode is handed the same close, rather than its
-own exit 2, because nothing reviews a push after the cap. Its stderr carries the
-closing round's summary problems, where its failure comment went, and the "not
-known" line below where that round's host stopped before recording them.
+claim one.
+
+Closed by a later round, exit 3: a run whose own state's round left threads
+open, or failed, before a later round closed the episode at a bound is handed
+that round's close rather than its own exit 2 or 1. It prints what the run
+waiting on the closing round printed, headed `Squiz already reviewed` where that
+round reviewed, and its stderr carries the close's summary problems, where a
+failed round's comment went, and the "not known" line below where that round's
+host stopped before recording them.
 
 Still reviewing, exit 4: the run prints one of these lines after the path.
 
@@ -1468,7 +1472,7 @@ Still reviewing, exit 4: the run prints one of these lines after the path.
 - Its state is queued behind an older one's round: ``Squiz is reviewing PR #41 at 3f9c2e0 first, and 8d21a4f is next. Run `squiz review 41` again to wait for it.``
 - Its state was reviewed clean and a later one is queued: ``Squiz found nothing open in PR #41 at 3f9c2e0, and is reviewing 8d21a4f before it closes the review. Run `squiz review 41` again to wait for it.``
 - Its state was superseded (§ 3 The state file): ``Squiz is reviewing PR #41 at 8d21a4f instead of 3f9c2e0. Run `squiz review 41` again to wait for it.``
-- A failed round closed the episode and is still posting its summary (§ 3 The round cap), which every run on the episode waits for so that what the posting came to reaches its stderr: ``Squiz has closed the review of PR #41 and is still posting its summary. Run `squiz review 41` again to wait for it.``
+- A round closed the episode and is still posting its summary (§ 3 The round cap). Every run on the episode waits for a failed round's posting, and a run handed a later round's close waits for that round's, so that what the posting came to reaches its stderr: ``Squiz has closed the review of PR #41 and is still posting its summary. Run `squiz review 41` again to wait for it.``
 
 A run on an episode that has already closed prints the close, whatever the round
 cap or the token bound would now allow. The line names the head the close was
