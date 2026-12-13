@@ -1287,8 +1287,8 @@ name is one code span. A control character in it is shown escaped, a line break
 as `\n`, and the span's fence is one backtick longer than any run of backticks in
 the name. A round the time bound cut short has no such line.
 
-**A model the reviewer ran on that was the coding agent's own is named with the
-rounds that ran on it**, as
+**A model the reviewer ran on that was the coding agent's own is named once, in
+the spelling its first round reported, with the rounds that ran on it**, as
 ``- The reviewer ran on the coding agent's own model, `claude-sonnet-5.5`, in rounds 1 and 3``.
 The coding agent's model is the one named by the stop that queued the state.
 Claude Code names it, and Copilot and `squiz review` name none. A round is never

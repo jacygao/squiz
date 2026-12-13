@@ -1019,3 +1019,19 @@ test("#922: each round the reviewer ran on the coding agent's own model is named
     `the comment read:\n${comment}`,
   );
 });
+
+test("#922: rounds whose reviewers spelled the coding agent's model differently share one Notes line, in the first round's spelling", () => {
+  const comment = renderSummary({
+    ...quiet,
+    rounds: [
+      copilotRound("claude-sonnet-5.5", "claude-sonnet-5-5"),
+      { ...round(0.001, 1_000), models: ["anthropic/claude-sonnet-5-5"], codingAgentModel: "claude-sonnet-5-5" },
+      { ...round(0.001, 1_000), models: ["anthropic/claude-sonnet-5-5", "openrouter/anthropic/claude-sonnet-5-5"], codingAgentModel: "claude-sonnet-5-5" },
+    ],
+  });
+  assert.equal(
+    comment.split("**Notes**\n\n")[1],
+    "- The reviewer ran on the coding agent's own model, `claude-sonnet-5.5`, in rounds 1, 2 and 3",
+    `the comment read:\n${comment}`,
+  );
+});

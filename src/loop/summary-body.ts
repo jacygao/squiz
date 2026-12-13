@@ -362,24 +362,24 @@ function cutShort(rounds: readonly RoundRecord[]): readonly string[] {
  * One line for each model the reviewer ran on that was the coding agent's own,
  * naming the rounds, in the order the rounds first named each.
  *
- * A round whose stop named no model, or whose run reported none, is never
- * named: nothing says the two were the same.
+ * Names `sameModel` reads as one model share a line, under the spelling the
+ * first round reported. A round whose stop named no model, or whose run
+ * reported none, is never named: nothing says the two were the same.
  */
 function ownModel(rounds: readonly RoundRecord[]): readonly string[] {
-  const byModel = new Map<string, number[]>();
+  const lines: { readonly model: string; readonly rounds: number[] }[] = [];
   rounds.forEach((round, index) => {
     const { codingAgentModel } = round;
     if (codingAgentModel === undefined) return;
     for (const model of round.models ?? []) {
       if (!sameModel(codingAgentModel, model)) continue;
-      const named = byModel.get(model) ?? [];
-      if (!named.includes(index + 1)) named.push(index + 1);
-      byModel.set(model, named);
+      const line = lines.find((held) => sameModel(held.model, model));
+      if (line === undefined) lines.push({ model, rounds: [index + 1] });
+      else if (!line.rounds.includes(index + 1)) line.rounds.push(index + 1);
     }
   });
-  return [...byModel].map(
-    ([model, numbers]) =>
-      `- The reviewer ran on the coding agent's own model, ${modelSpan(model)}, in ${roundsNamed(numbers)}`,
+  return lines.map(
+    (line) => `- The reviewer ran on the coding agent's own model, ${modelSpan(line.model)}, in ${roundsNamed(line.rounds)}`,
   );
 }
 
