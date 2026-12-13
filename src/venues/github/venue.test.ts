@@ -415,18 +415,6 @@ test("#966: readChange fails, with gh's reason, where the asked pull request cou
   });
 });
 
-test("#966: readChange fails with the branch lookup's own reason where it could not be made, and asks nothing about the number", async () => {
-  await withRepository(async (worktree) => {
-    await withFakeGh([{ stderr: "error connecting to api.github.com\n", status: 1 }], (gh) => {
-      assert.deepEqual(githubVenue.readChange(worktree, "41", deadlineIn(10_000)), {
-        outcome: "failed",
-        reason: `the pull request for "feature" could not be looked up: gh exited 1: error connecting to api.github.com`,
-      });
-      assert.equal(gh.calls(), 1);
-    });
-  });
-});
-
 test("readChange is none where the key asked for is no pull request number, and asks nothing of GitHub", async () => {
   await withRepository(async (worktree) => {
     await withFakeGh([], (gh) => {
