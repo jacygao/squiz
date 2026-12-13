@@ -49,7 +49,7 @@ function rejection(contents: string): ConfigError {
   return rejectionOf(() => load(contents), contents);
 }
 
-test("an absent .squiz.json is not an error, and yields the eight defaults", () => {
+test("an absent .squiz.json is not an error, and yields the nine defaults", () => {
   assert.deepEqual(load(null), {
     venue: "github",
     reviewer: "pi",
@@ -59,10 +59,11 @@ test("an absent .squiz.json is not an error, and yields the eight defaults", () 
     thinking: "medium",
     model: null,
     copilotTokenFile: null,
+    keepAwake: false,
   });
 });
 
-test("a .squiz.json with no keys yields the same eight defaults", () => {
+test("a .squiz.json with no keys yields the same nine defaults", () => {
   assert.deepEqual(load("{}"), { ...defaultConfig });
 });
 
@@ -75,7 +76,7 @@ test("the loaded defaults are a fresh object, so a caller cannot alter them", ()
 test("every setting the file names is read", () => {
   assert.deepEqual(
     load(
-      `{"venue": "local", "reviewer": "copilot", "rounds": 5, "timeout": 90, "tokens": 400000, "thinking": "high", "model": "gpt-5-mini", "copilotTokenFile": "/run/secrets/copilot"}`,
+      `{"venue": "local", "reviewer": "copilot", "rounds": 5, "timeout": 90, "tokens": 400000, "thinking": "high", "model": "gpt-5-mini", "copilotTokenFile": "/run/secrets/copilot", "keepAwake": true}`,
     ),
     {
       venue: "local",
@@ -86,6 +87,7 @@ test("every setting the file names is read", () => {
       thinking: "high",
       model: "gpt-5-mini",
       copilotTokenFile: "/run/secrets/copilot",
+      keepAwake: true,
     },
   );
 });
@@ -107,6 +109,14 @@ test("#895: copilotTokenFile reads an absolute path, and refuses anything else w
     const message = rejection(contents).message;
     assert.match(message, /: "copilotTokenFile" must be the absolute path of a file holding a token for Copilot; leave "copilotTokenFile" out for ~\/\.config\/squiz\/copilot-token or Copilot's own login$/u, contents);
     assert.doesNotMatch(message, /gho_|secrets/u, `the refusal repeats what was written: ${message}`);
+  }
+});
+
+test("#744: keepAwake is true or false, and anything else is refused", () => {
+  assert.equal(load(`{"keepAwake": true}`).keepAwake, true);
+  assert.equal(load(`{"keepAwake": false}`).keepAwake, false);
+  for (const contents of [`{"keepAwake": "true"}`, `{"keepAwake": 1}`, `{"keepAwake": null}`, `{"keepAwake": "caffeinate"}`]) {
+    assert.match(rejection(contents).message, /: "keepAwake" is .*, but it must be true or false$/u, contents);
   }
 });
 
@@ -335,7 +345,7 @@ test("a file that does not hold a JSON object is refused", () => {
 test("a key that is not a setting is refused rather than ignored", () => {
   const error = rejection(`{"round": 5}`);
   assert.match(error.message, /"round" is not a setting/);
-  assert.match(error.message, /"reviewer", "rounds", "timeout", "tokens", "thinking", "model" and "copilotTokenFile"/);
+  assert.match(error.message, /"reviewer", "rounds", "timeout", "tokens", "thinking", "model", "copilotTokenFile" and "keepAwake"/);
 });
 
 test("a .squiz.json that is there and cannot be read is not read as absent", () => {

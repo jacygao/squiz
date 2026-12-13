@@ -101,6 +101,7 @@ its own:
 | `thinking` | `medium` | How hard the reviewer thinks: `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
 | `model` | none | The model the reviewer runs on, in its CLI's spelling: `openai/gpt-5-mini` for `pi`, `gpt-5-mini` for Copilot. Up to 200 letters, digits and `.` `_` `:` `/` `@` `+` `-`, starting with a letter, a digit or `@`. None runs it on the CLI's own default |
 | `copilotTokenFile` | none | The absolute path of a file holding the token a Copilot reviewer signs in with. None reads `~/.config/squiz/copilot-token` where it exists, and otherwise leaves Copilot on its own login |
+| `keepAwake` | `false` | `true` keeps the machine from idle sleep while a round runs, with `caffeinate` on macOS and `systemd-inhibit` on Linux. A closed lid still sleeps it |
 
 This one reviews with Copilot on a chosen model:
 
