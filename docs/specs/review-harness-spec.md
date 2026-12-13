@@ -1248,6 +1248,8 @@ Five blocks, in this order.
    - each ruling of the closing round that could not be applied;
    - each round whose finished review never read the diff of a changed file;
    - each round the time bound cut short;
+   - each model the reviewer ran on that was the coding agent's own, with its
+     rounds;
    - the cap or the bound, where one ended the episode, with each queued state it
      left not reviewed, or the line of a failed round that spent it, as above.
 
@@ -1284,6 +1286,16 @@ files**, at most ten of them, followed by "and N more" for the N past ten. Each
 name is one code span. A control character in it is shown escaped, a line break
 as `\n`, and the span's fence is one backtick longer than any run of backticks in
 the name. A round the time bound cut short has no such line.
+
+**A model the reviewer ran on that was the coding agent's own is named with the
+rounds that ran on it**, as
+``- The reviewer ran on the coding agent's own model, `claude-sonnet-5.5`, in rounds 1 and 3``.
+The coding agent's model is the one named by the stop that queued the state.
+Claude Code names it, and Copilot and `squiz review` name none. A round is never
+named where the coding agent's model is unknown or the run reported none. Two
+names are one model where they differ only in case, in a provider before the
+last `/`, in a bracketed suffix such as `[1m]`, in an eight-digit date at the
+end, or in `.` against `-`.
 
 **The line of a cap or a bound that ended the episode names it, and each state
 left not reviewed** as § 3 The state file names them. Where nothing was queued,

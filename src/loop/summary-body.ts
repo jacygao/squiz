@@ -23,7 +23,8 @@ import type { Failed, Noted, PostedFindings, PreExisting } from "./post-findings
 import type { ClosingReason } from "./round-decision.ts";
 import { namedStates, type LeftNotReviewed, type StoppingBound } from "./round-end.ts";
 import { mutated, type AppliedVerdicts } from "./verdicts.ts";
-import { renderReviewerLine } from "./reviewer-line.ts";
+import { modelSpan, renderReviewerLine, roundsNamed } from "./reviewer-line.ts";
+import { sameModel } from "./same-model.ts";
 import { renderSpendLine } from "./spend-line.ts";
 import type { ReviewThread } from "../venues/venue.ts";
 import type { StateRecord } from "./state-record.ts";
@@ -289,6 +290,7 @@ function notes(episode: ClosedEpisode): readonly string[] {
     ].map((note) => `- ${note}`),
     ...unreadNotes(episode.rounds),
     ...cutShort(episode.rounds),
+    ...ownModel(episode.rounds),
     ...closedEarly(episode.because, episode.leftNotReviewed, episode.failed === true),
   ];
   if (lines.length === 0) return [];
@@ -353,6 +355,31 @@ function cutShort(rounds: readonly RoundRecord[]): readonly string[] {
           `- The review was cut short by the ${round.cutShortAtSeconds}-second time bound` +
             ` in round ${index + 1}, and the round kept only the findings it had reported by then`,
         ],
+  );
+}
+
+/**
+ * One line for each model the reviewer ran on that was the coding agent's own,
+ * naming the rounds, in the order the rounds first named each.
+ *
+ * A round whose stop named no model, or whose run reported none, is never
+ * named: nothing says the two were the same.
+ */
+function ownModel(rounds: readonly RoundRecord[]): readonly string[] {
+  const byModel = new Map<string, number[]>();
+  rounds.forEach((round, index) => {
+    const { codingAgentModel } = round;
+    if (codingAgentModel === undefined) return;
+    for (const model of round.models ?? []) {
+      if (!sameModel(codingAgentModel, model)) continue;
+      const named = byModel.get(model) ?? [];
+      if (!named.includes(index + 1)) named.push(index + 1);
+      byModel.set(model, named);
+    }
+  });
+  return [...byModel].map(
+    ([model, numbers]) =>
+      `- The reviewer ran on the coding agent's own model, ${modelSpan(model)}, in ${roundsNamed(numbers)}`,
   );
 }
 

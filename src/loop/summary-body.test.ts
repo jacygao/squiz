@@ -984,3 +984,38 @@ test("each closing reply that could not be posted is a Notes line naming the thr
     "`src/queue.ts:140` — The cap is never read (ruled withdrawn, and the reviewer's reply could not be posted on its thread)",
   ]);
 });
+
+/** A Copilot round on `model`, reviewing work the coding agent did on `codingAgent`, or on a model the stop did not name. */
+function copilotRound(model: string | undefined, codingAgent: string | undefined): RoundRecord {
+  return {
+    ...round(0, 18_200),
+    reviewer: "copilot",
+    ...(model === undefined ? { models: undefined } : { models: [model] }),
+    ...(codingAgent === undefined ? {} : { codingAgentModel: codingAgent }),
+  };
+}
+
+test("#922: each round the reviewer ran on the coding agent's own model is named in Notes, and no other", () => {
+  const comment = renderSummary({
+    ...quiet,
+    rounds: [
+      copilotRound("claude-sonnet-5.5", "claude-sonnet-5-5"),
+      // The stop named no model, as Copilot's never does.
+      copilotRound("claude-sonnet-5.5", undefined),
+      copilotRound("gpt-6.1-sol", "claude-sonnet-5-5"),
+      // The run reported no model.
+      copilotRound(undefined, "claude-sonnet-5-5"),
+      copilotRound("claude-sonnet-5.5", "claude-sonnet-5-5[1m]"),
+      copilotRound("claude-haiku-5.5", "claude-haiku-5-5"),
+    ],
+  });
+  const notes = comment.split("**Notes**\n\n")[1];
+  assert.equal(
+    notes,
+    [
+      "- The reviewer ran on the coding agent's own model, `claude-sonnet-5.5`, in rounds 1 and 5",
+      "- The reviewer ran on the coding agent's own model, `claude-haiku-5.5`, in round 6",
+    ].join("\n"),
+    `the comment read:\n${comment}`,
+  );
+});

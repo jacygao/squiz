@@ -36,7 +36,7 @@ export function renderReviewerLine(rounds: readonly ReviewedBy[]): string | null
     const reviewer = `\`${round.reviewer}\``;
     const models = round.models === undefined || round.models.length === 0
       ? ["an unknown model"]
-      : round.models.map(codeSpan);
+      : round.models.map(modelSpan);
     for (const model of models) {
       const known = ran.find((entry) => entry.reviewer === reviewer && entry.model === model);
       if (known === undefined) ran.push({ reviewer, model, rounds: [index + 1] });
@@ -62,7 +62,7 @@ export function renderReviewerLine(rounds: readonly ReviewedBy[]): string | null
  * start a heading or a bullet, and a backtick would end the span early, so
  * whitespace collapses and the fence is longer than any backtick run inside.
  */
-function codeSpan(name: string): string {
+export function modelSpan(name: string): string {
   const said = name.replace(/\s+/gu, " ").trim();
   const longest = Math.max(0, ...(said.match(/`+/gu) ?? []).map((run) => run.length));
   const fence = "`".repeat(longest + 1);
@@ -71,7 +71,7 @@ function codeSpan(name: string): string {
 }
 
 /** `round 2`, `rounds 1 and 3`, or `rounds 1, 3 and 4`. */
-function roundsNamed(numbers: readonly number[]): string {
+export function roundsNamed(numbers: readonly number[]): string {
   return `${numbers.length === 1 ? "round" : "rounds"} ${allOf(numbers.map(String))}`;
 }
 

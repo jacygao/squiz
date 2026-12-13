@@ -167,6 +167,8 @@ export type RoundSetup = {
   readonly workspace?: string;
   /** The herdr-core terminal the reviewer is started under, where the state's record names one. */
   readonly herdrCore?: HerdrCoreTerminal;
+  /** The model the coding agent did the work on, where the state's record names one. */
+  readonly codingAgentModel?: string;
   /** Told the reviewer's session as soon as it has started, each time one does. */
   readonly reviewerStarted?: (session: ReviewerSession) => void;
   /** Told why a reviewer's pane could not be confirmed closed after it ended. */
@@ -656,6 +658,7 @@ async function reviewOn(
       ran: { reviewer: config.reviewer, elapsedSeconds },
       ruledAt,
       handedOver,
+      ...(setup.codingAgentModel === undefined ? {} : { codingAgentModel: setup.codingAgentModel }),
       // Only a finished review is held to having read everything. A cut one is
       // named as cut, and a reviewer that cannot say what it read is not guessed at.
       unread: review.outcome === "reviewed" && review.read !== undefined ? read.files.filter((file) => !review.read?.includes(file)) : [],
@@ -1059,6 +1062,7 @@ function withSpend(state: EpisodeState, review: Review, measured: Measured): Epi
         raised: review.findings.length,
         ruled: countRulings(rulingsReplied(measured.handedOver, review.verdicts)),
         ...(measured.unread.length === 0 ? {} : { unread: measured.unread }),
+        ...(measured.codingAgentModel === undefined ? {} : { codingAgentModel: measured.codingAgentModel }),
       }),
     );
   }
@@ -1075,6 +1079,7 @@ type Measured = {
   readonly handedOver: readonly ReviewThread[];
   /** The changed files the round's finished review never read the diff of. */
   readonly unread: readonly string[];
+  readonly codingAgentModel?: string;
 };
 
 function countRulings(rulings: readonly ThreadVerdict[]): RulingCounts {

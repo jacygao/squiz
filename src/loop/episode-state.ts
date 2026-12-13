@@ -66,6 +66,8 @@ export type RoundWork = {
    * `git_diff`. Absent where it read every one, or the reviewer could not say.
    */
   readonly unread?: readonly string[];
+  /** The model the coding agent did the reviewed work on. Absent where the stop that queued it named none. */
+  readonly codingAgentModel?: string;
 };
 
 /**
@@ -590,6 +592,10 @@ function workFrom(entry: Record<string, unknown>): { readonly work: RoundWork } 
   if (unread !== undefined && !(Array.isArray(unread) && unread.every((path: unknown) => typeof path === "string" && path !== ""))) {
     return { problem: `has "unread" as ${render(unread)}` };
   }
+  const codingAgentModel = entry["codingAgentModel"];
+  if (codingAgentModel !== undefined && !(typeof codingAgentModel === "string" && codingAgentModel !== "")) {
+    return { problem: `has "codingAgentModel" as ${render(codingAgentModel)}` };
+  }
   return {
     work: {
       head,
@@ -597,6 +603,7 @@ function workFrom(entry: Record<string, unknown>): { readonly work: RoundWork } 
       ruled: counts,
       ...(unposted === undefined ? {} : { unpostedReplies: unposted as readonly string[] }),
       ...(unread === undefined ? {} : { unread: unread as readonly string[] }),
+      ...(codingAgentModel === undefined ? {} : { codingAgentModel }),
     },
   };
 }
