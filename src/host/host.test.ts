@@ -619,6 +619,51 @@ test("the reviewer's tab opens in the Herdr workspace the state's record names",
   assert.deepEqual(workspaces, ["w7"], `the log says:\n${ran.log}`);
 });
 
+test("a reviewer's window tmux refuses runs detached, and host.log keeps what tmux said (#930)", async (t) => {
+  const fake = mkdtempSync(join(tmpdir(), "squiz-host-tmux-"));
+  t.after(() => rmSync(fake, { recursive: true, force: true }));
+  writeFileSync(join(fake, "tmux"), "#!/bin/sh\necho 'create window failed: index 7 in use' >&2\nexit 1\n", { mode: 0o755 });
+  const ran = await host({
+    records: atHead,
+    round: { sessionEnvironment: { PATH: `${fake}:${process.env["PATH"] ?? ""}`, TMUX: "/nowhere/tmux.sock,1,0" } },
+  });
+
+  const [record] = recordsOf(ran.state);
+  assert.ok(record?.status === "reviewed", `recorded as ${JSON.stringify(record)}; the log says:\n${ran.log}`);
+  assert.equal(record.round?.reviewer.backend, "detached");
+  assert.match(ran.log, /^.*round 1: tmux refused the reviewer's pane: .*create window failed: index 7 in use$/mu);
+});
+
+test("a reviewer's pane Herdr refuses runs detached, and host.log keeps what Herdr said (#930)", async (t) => {
+  const fake = mkdtempSync(join(tmpdir(), "sqh-"));
+  const socket = join(fake, "s.sock");
+  // Herdr answers every request on its socket with one JSON line, and this one refuses each.
+  const server = spawn(
+    process.execPath,
+    [
+      "-e",
+      `require("node:net").createServer((c) => { let b = ""; c.on("data", (d) => { b += d; const n = b.indexOf("\\n"); if (n === -1) return;` +
+        ` const r = JSON.parse(b.slice(0, n)); c.end(JSON.stringify({ id: r.id, error: { code: "layout_apply_failed", message: "the tab bar is full" } }) + "\\n"); }); }).listen(process.argv[1]);`,
+      socket,
+    ],
+    { stdio: "ignore" },
+  );
+  t.after(() => {
+    server.kill();
+    rmSync(fake, { recursive: true, force: true });
+  });
+  for (let tries = 0; tries < 200 && !existsSync(socket); tries += 1) await new Promise((settle) => setTimeout(settle, 25));
+  const ran = await host({
+    records: atHead,
+    round: { sessionEnvironment: { PATH: process.env["PATH"] ?? "", HERDR_SOCKET_PATH: socket } },
+  });
+
+  const [record] = recordsOf(ran.state);
+  assert.ok(record?.status === "reviewed", `recorded as ${JSON.stringify(record)}; the log says:\n${ran.log}`);
+  assert.equal(record.round?.reviewer.backend, "detached");
+  assert.match(ran.log, /^.*round 1: Herdr refused the reviewer's pane: .*layout_apply_failed: the tab bar is full$/mu);
+});
+
 const tmuxInstalled = spawnSync("tmux", ["-V"], { stdio: "ignore" }).status === 0;
 
 test("a finished round's record keeps the tmux window its reviewer ran in", { skip: tmuxInstalled ? false : "tmux is not installed" }, async (t) => {

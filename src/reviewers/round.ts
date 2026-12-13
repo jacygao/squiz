@@ -22,7 +22,7 @@ import type { Readable } from "node:stream";
 import type { ChildProcessHandle } from "../sessions/child.ts";
 import { closeHerdrPane, insideHerdr } from "../sessions/herdr.ts";
 import { identityOf } from "../sessions/process.ts";
-import { startSession, type Backends, type LeftOpen, type SessionPlace } from "../sessions/session.ts";
+import { startSession, type Backends, type LeftOpen, type Refusal, type SessionPlace } from "../sessions/session.ts";
 import { closeWindow, windowProcess, type Environment } from "../sessions/tmux.ts";
 
 import {
@@ -130,6 +130,8 @@ export type Sessions = {
   readonly started?: (place: SessionPlace, boundEndsAt: number) => void;
   /** Told why a reviewer's pane could not be confirmed closed after it ended. */
   readonly paneLeftOpen?: (reason: string) => void;
+  /** Told what each pane backend said in refusing, before the reviewer starts somewhere else. A throw is ignored. */
+  readonly paneRefused?: (backend: Refusal["backend"], reason: string) => void;
   /** What starts a session, where it is not the real backends. */
   readonly backends?: Backends;
 };
@@ -443,6 +445,13 @@ async function attempt(
     { environment: sessions.environment, boundMs: SESSION_BOUND_MS },
     sessions.backends,
   );
+  for (const { backend, reason } of start.refusals) {
+    try {
+      sessions.paneRefused?.(backend, reason);
+    } catch {
+      // The reviewer runs whether or not the refusal was recorded.
+    }
+  }
   if (start.outcome === "failed") {
     if (start.mayHaveRun === true) reviewerRan();
     // A failed start may have run the reviewer, so it is stopped and its pane
