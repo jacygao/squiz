@@ -609,6 +609,34 @@ describe("in a tmux window", { skip: tmuxInstalled ? false : "tmux is not instal
   });
 });
 
+test("the round is told what tmux said in refusing, and a throw from the one told still starts the reviewer (#930)", async (t) => {
+  const tree = treeFor(t);
+  const fakes = join(tree, "fakes");
+  mkdirSync(fakes);
+  writeFileSync(join(fakes, "tmux"), "#!/bin/sh\necho 'create window failed: index 7 in use' >&2\nexit 1\n", { mode: 0o755 });
+  const told: string[] = [];
+  const places: SessionPlace[] = [];
+
+  const round = await runRound(
+    adapterOf({ inPane: "process.exit(3)", detached: `require("node:fs").appendFileSync(process.env.${REPORTS_VARIABLE}, ${JSON.stringify(reviewLines)});` }),
+    invocationIn(tree),
+    10,
+    {
+      environment: { ...noPanes(), PATH: `${fakes}:${process.env["PATH"] ?? ""}`, TMUX: "/nowhere/tmux.sock,1,0" },
+      name: "squiz-142-r1",
+      started: (place) => places.push(place),
+      paneRefused: (backend, reason) => {
+        told.push(`${backend}: ${reason}`);
+        throw new Error("host.log could not be written");
+      },
+    },
+  );
+
+  assert.equal(round.outcome, "reviewed", accountOf(round));
+  assert.equal(places[0]?.backend, "child");
+  assert.deepEqual(told, ["tmux: tmux exited 1: create window failed: index 7 in use"]);
+});
+
 test("with no pane to start in the reviewer is a child, and the round is told its identity as it starts", async (t) => {
   const tree = treeFor(t);
   const noteFile = join(tree, "note.json");

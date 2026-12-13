@@ -283,6 +283,7 @@ async function hostRounds(setup: HostSetup, episode: Episode, lock: HostLock, lo
         if (noted.outcome === "failed") log(`round ${round.number}: the reviewer's session could not be recorded: ${noted.reason}`);
       },
       paneLeftOpen: (reason) => log(`round ${round.number}: the reviewer's pane was left open: ${reason}`),
+      paneRefused: (backend, reason) => log(`round ${round.number}: ${backend === "herdr" ? "Herdr" : "tmux"} refused the reviewer's pane: ${reason}`),
       snapshotLeft: (reason) => log(`round ${round.number}: ${reason}; it stays on disk until it is deleted`),
       postingTimeUnwritten: (reason) => log(`round ${round.number}: its posting time could not be written: ${reason}`),
       resumeUnwritten: (reason) => log(`round ${round.number}: its resume command could not be written: ${reason}`),

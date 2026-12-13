@@ -738,8 +738,9 @@ focused workspace where none was recorded, or where Herdr answers
 `workspace_not_found` for it.
 
 **Where a pane cannot be opened, the round host falls through** to tmux or a
-detached child, and the round goes on. `squiz status` then shows the session as
-`detached` (§ 7 `squiz status`). A Herdr socket nothing answers on is a pane
+detached child, and the round goes on. `host.log` keeps what Herdr or tmux said
+in refusing, and `squiz status` shows a detached session as `detached`
+(§ 7 `squiz status`). A Herdr socket nothing answers on is a pane
 Herdr refused, and so is a reviewer program found nowhere on the round host's
 `PATH`.
 

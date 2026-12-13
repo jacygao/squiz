@@ -62,14 +62,15 @@ export type LeftOpen =
 
 export type Refusal = { readonly backend: "herdr" | "tmux"; readonly reason: string };
 
-export type SessionStart =
+export type SessionStart = {
+  /** Why each backend tried before the one that started or failed opened nothing. */
+  readonly refusals: readonly Refusal[];
+} & (
   | {
       readonly outcome: "started";
       readonly place: SessionPlace;
       /** The handle the caller drains, waits on and reaps. Only a child has one. */
       readonly child?: ChildProcessHandle;
-      /** Why each backend tried before this one opened nothing. */
-      readonly refusals: readonly Refusal[];
     }
   | {
       readonly outcome: "failed";
@@ -82,7 +83,8 @@ export type SessionStart =
        * which is the last step of a start that succeeded.
        */
       readonly mayHaveRun?: true;
-    };
+    }
+);
 
 const BACKENDS: Backends = { herdr: startInHerdrPane, tmux: openWindow, child: startChild };
 
@@ -119,7 +121,7 @@ export async function startSession(
     if (pane.outcome === "failed") {
       const leftOpen: LeftOpen | undefined =
         pane.paneLeftOpen === undefined ? undefined : { backend: "herdr", pane: pane.paneLeftOpen };
-      return failure("herdr", pane.reason, leftOpen, false);
+      return failure("herdr", pane.reason, leftOpen, false, refusals);
     }
     refusals.push({ backend: "herdr", reason: pane.reason });
   }
@@ -141,7 +143,7 @@ export async function startSession(
       const leftOpen: LeftOpen | undefined =
         window.window === undefined ? undefined : { backend: "tmux", window: window.window };
       // tmux runs the command as it opens the window, so a window that may be open may have run it.
-      return failure("tmux", window.reason, leftOpen, true);
+      return failure("tmux", window.reason, leftOpen, true, refusals);
     }
     refusals.push({ backend: "tmux", reason: window.reason });
   }
@@ -152,7 +154,7 @@ export async function startSession(
     { ...environment, ...request.variables },
     boundMs,
   );
-  if (child.outcome === "failed") return failure("child", child.reason, undefined, child.ran === true);
+  if (child.outcome === "failed") return failure("child", child.reason, undefined, child.ran === true, refusals);
   return { outcome: "started", place: { backend: "child", identity: child.identity }, child: child.child, refusals };
 }
 
@@ -161,6 +163,7 @@ function failure(
   reason: string,
   leftOpen: LeftOpen | undefined,
   mayHaveRun: boolean,
+  refusals: readonly Refusal[],
 ): SessionStart {
   return {
     outcome: "failed",
@@ -168,6 +171,7 @@ function failure(
     reason,
     ...(leftOpen === undefined ? {} : { leftOpen }),
     ...(mayHaveRun ? { mayHaveRun: true } : {}),
+    refusals,
   };
 }
 

@@ -178,7 +178,7 @@ test("Herdr and tmux both refusing falls back to a child, and names both refusal
 test("Herdr failing is returned, and nothing else is started", async () => {
   const { backends, calls } = fakes({ herdr: { outcome: "failed", reason: "agent start timed out" } });
   const started = await startSession(request, { environment: insideBoth, boundMs: BOUND_MS }, backends);
-  assert.deepEqual(started, { outcome: "failed", backend: "herdr", reason: "agent start timed out" });
+  assert.deepEqual(started, { outcome: "failed", backend: "herdr", reason: "agent start timed out", refusals: [] });
   assert.deepEqual(backendsCalled(calls), ["herdr"]);
 });
 
@@ -192,10 +192,11 @@ test("a pane a failed Herdr start left open reaches the caller", async () => {
     backend: "herdr",
     reason: "process-info unreadable; and close failed",
     leftOpen: { backend: "herdr", pane: "w1:p9" },
+    refusals: [],
   });
 });
 
-test("tmux failing is returned with its window, and no child is started", async () => {
+test("tmux failing is returned with its window and Herdr's refusal before it, and no child is started", async () => {
   const { backends, calls } = fakes({
     herdr: { outcome: "refused", reason: "herdr said no" },
     tmux: { outcome: "failed", reason: "identity unreadable", window: { id: "@8", name: "worker-1" } },
@@ -207,6 +208,7 @@ test("tmux failing is returned with its window, and no child is started", async 
     reason: "identity unreadable",
     leftOpen: { backend: "tmux", window: { id: "@8", name: "worker-1" } },
     mayHaveRun: true,
+    refusals: [{ backend: "herdr", reason: "herdr said no" }],
   });
   assert.deepEqual(backendsCalled(calls), ["herdr", "tmux"]);
 });
@@ -215,7 +217,7 @@ test("tmux failing is returned with its window, and no child is started", async 
 test("tmux failing with no window known is returned without one", async () => {
   const { backends } = fakes({ tmux: { outcome: "failed", reason: "tmux did not answer" } });
   const started = await startSession(request, { environment: insideTmux, boundMs: BOUND_MS }, backends);
-  assert.deepEqual(started, { outcome: "failed", backend: "tmux", reason: "tmux did not answer", mayHaveRun: true });
+  assert.deepEqual(started, { outcome: "failed", backend: "tmux", reason: "tmux did not answer", mayHaveRun: true, refusals: [] });
 });
 
 test("the variables given reach the command on every backend", async () => {
@@ -234,11 +236,11 @@ test("the variables given reach the command on every backend", async () => {
 test("a child that cannot be started is returned as a failure", async () => {
   const { backends } = fakes({ child: { outcome: "failed", reason: "agent could not be started" } });
   const started = await startSession(request, { environment: {}, boundMs: BOUND_MS }, backends);
-  assert.deepEqual(started, { outcome: "failed", backend: "child", reason: "agent could not be started" });
+  assert.deepEqual(started, { outcome: "failed", backend: "child", reason: "agent could not be started", refusals: [] });
 });
 
 test("a child that ran before its start failed is returned as one that may have run", async () => {
   const { backends } = fakes({ child: { outcome: "failed", reason: "agent was stopped", ran: true } });
   const started = await startSession(request, { environment: {}, boundMs: BOUND_MS }, backends);
-  assert.deepEqual(started, { outcome: "failed", backend: "child", reason: "agent was stopped", mayHaveRun: true });
+  assert.deepEqual(started, { outcome: "failed", backend: "child", reason: "agent was stopped", mayHaveRun: true, refusals: [] });
 });

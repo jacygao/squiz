@@ -48,7 +48,7 @@ import {
 import { deadlineIn, type Deadline } from "../reviewers/deadline.ts";
 import { changedFiles, changeDiff, gitDiff } from "../reviewers/git-tools.ts";
 import { composePrompt } from "../reviewers/prompt.ts";
-import { runRound as runReview, type Round as Review } from "../reviewers/round.ts";
+import { runRound as runReview, type Round as Review, type Sessions } from "../reviewers/round.ts";
 import { tokenSource } from "../sessions/copilot-settings.ts";
 import type { Backends, SessionPlace } from "../sessions/session.ts";
 import type { Environment } from "../sessions/tmux.ts";
@@ -167,6 +167,8 @@ export type RoundSetup = {
   readonly reviewerStarted?: (session: ReviewerSession) => void;
   /** Told why a reviewer's pane could not be confirmed closed after it ended. */
   readonly paneLeftOpen?: (reason: string) => void;
+  /** Told what Herdr or tmux said in refusing the reviewer a pane, before it starts somewhere else. */
+  readonly paneRefused?: Sessions["paneRefused"];
   /**
    * Told why the round's snapshot could not be removed. The reason names where
    * it stands. Told once the round has its conclusion, which it never changes.
@@ -625,6 +627,7 @@ async function reviewOn(
       started: (place, boundEndsAt) =>
         setup.reviewerStarted?.({ ...placeOf(place), process: place.identity, boundEndsAt, snapshot: tree }),
       ...(setup.paneLeftOpen === undefined ? {} : { paneLeftOpen: setup.paneLeftOpen }),
+      ...(setup.paneRefused === undefined ? {} : { paneRefused: setup.paneRefused }),
     },
     clock,
   );
