@@ -722,6 +722,7 @@ applies:
 
 | Where | How the round host starts it |
 |---|---|
+| herdr-core, where the trigger ran in one of its terminals | A terminal named `squiz-<number>-r<k>` under the coding agent's terminal, which the Herdr app lists beneath it in its agents list. It keeps running when the coding agent's program ends, types nothing into the coding agent, and shows working until the reviewer exits, when it leaves the list |
 | Herdr, where `HERDR_SOCKET_PATH` is set | One `layout.apply` request on Herdr's socket opens an unfocused tab labelled `squiz-<number>-r<k>`, whose one pane runs the reviewer in the snapshot |
 | tmux, where `TMUX` is set | `tmux new-window -d -n squiz-41-r2 -c <snapshot> -- <program> <argument>…` |
 | Neither | Detached, as a child of the round host with no terminal, and a log holds its progress |
@@ -737,18 +738,25 @@ to nine ASCII letters and digits, such as `w2` or `wD`. The tab opens in the
 focused workspace where none was recorded, or where Herdr answers
 `workspace_not_found` for it.
 
-**Where a pane cannot be opened, the round host falls through** to tmux or a
-detached child, and the round goes on. `host.log` keeps what Herdr or tmux said
-in refusing, and `squiz status` shows a detached session as `detached`
-(§ 7 `squiz status`). A Herdr socket nothing answers on is a pane
-Herdr refused, and so is a reviewer program found nowhere on the round host's
-`PATH`.
+**The herdr-core terminal is started under the coding agent's.** A trigger
+records `HC_TERMINAL_ID` and `HC_TERMINAL_SOCKET` from its environment where the
+first is `t` followed by one to nine lowercase ASCII letters and digits, such as
+`t3`, and the second is an absolute path. Each state's reviewer is started under
+the terminal its own trigger recorded, through the recorded socket.
+
+**Where a pane cannot be opened, the round host falls through** to the next
+place in the table that applies, and the round goes on. `host.log` keeps what
+herdr-core, Herdr or tmux said in refusing, and `squiz status` shows a detached
+session as `detached` (§ 7 `squiz status`). A socket nothing answers on is a refusal, and
+so is a reviewer program found nowhere on the round host's `PATH`, a coding
+agent's terminal herdr-core no longer has, and a name a live terminal of
+herdr-core already holds.
 
 **The variables the round sets reach the reviewer on every backend**, over any
 value the backend's own environment gives them. They are the adapter's, then the
 GitHub variables under Tools, last. The reviewer runs on the round host's
-`PATH`, not the Herdr server's. Everything else in its environment is the Herdr
-or tmux server's.
+`PATH`, not the server's. Everything else in its environment is herdr-core's,
+or the Herdr or tmux server's.
 
 **Each round keeps its reviewer session, and the command that resumes it**, in
 `.squiz/<number>/rounds/<k>/resume.txt`. Its paths are relative to the coding
@@ -1925,10 +1933,10 @@ goes on in the round host, and the next run returns its result.
 round.** A reviewer that ran is charged what its report file says, however its
 attempt ended. An attempt is charged a floor, zero where the file reports none,
 where it was a start that failed after the reviewer may have run, or one the
-harness threw out of. A tmux window, and a child whose identity could not be
-read, may have run. A failed Herdr start spends nothing. A Copilot usage line is
-kept as Copilot's total, a Copilot round with no cost counts nothing, and dollars
-and AI credits bound nothing.
+harness threw out of. A tmux window, a herdr-core terminal, and a child whose
+identity could not be read, may have run. A failed Herdr start spends nothing.
+A Copilot usage line is kept as Copilot's total, a Copilot round with no cost
+counts nothing, and dollars and AI credits bound nothing.
 
 **The bound is read when an attempt records what it spent**, and the attempt that
 reaches it closes the episode, whether it reviewed or failed. A round that

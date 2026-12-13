@@ -50,6 +50,7 @@ import { changedFiles, changeDiff, gitDiff } from "../reviewers/git-tools.ts";
 import { composePrompt } from "../reviewers/prompt.ts";
 import { runRound as runReview, type Round as Review, type Sessions } from "../reviewers/round.ts";
 import { tokenSource } from "../sessions/copilot-settings.ts";
+import type { HerdrCoreTerminal } from "../sessions/herdr-core.ts";
 import type { Backends, SessionPlace } from "../sessions/session.ts";
 import type { Environment } from "../sessions/tmux.ts";
 import { addSnapshot, removeSnapshot } from "../worktree/snapshot.ts";
@@ -163,6 +164,8 @@ export type RoundSetup = {
   readonly sessionBackends?: Backends;
   /** The Herdr workspace the reviewer's tab opens in, where the state's record names one. */
   readonly workspace?: string;
+  /** The herdr-core terminal the reviewer is started under, where the state's record names one. */
+  readonly herdrCore?: HerdrCoreTerminal;
   /** Told the reviewer's session as soon as it has started, each time one does. */
   readonly reviewerStarted?: (session: ReviewerSession) => void;
   /** Told why a reviewer's pane could not be confirmed closed after it ended. */
@@ -623,6 +626,7 @@ async function reviewOn(
       ...(setup.sessionEnvironment === undefined ? {} : { environment: setup.sessionEnvironment }),
       ...(setup.sessionBackends === undefined ? {} : { backends: setup.sessionBackends }),
       ...(setup.workspace === undefined ? {} : { workspace: setup.workspace }),
+      ...(setup.herdrCore === undefined ? {} : { herdrCore: setup.herdrCore }),
       name: `squiz-${key}-r${ordinal}`,
       started: (place, boundEndsAt) =>
         setup.reviewerStarted?.({ ...placeOf(place), process: place.identity, boundEndsAt, snapshot: tree }),
@@ -909,9 +913,14 @@ function copilotTokenFileFor(config: Config): { copilotTokenFile?: string } {
   return source.source === "login" ? {} : { copilotTokenFile: source.file };
 }
 
-/** Where a session ran, as the state file records it. A child is detached and has no pane. */
+/**
+ * Where a session ran, as the state file records it. A herdr-core terminal is
+ * recorded as its pane. A child is detached and has no pane.
+ */
 function placeOf(place: SessionPlace): ReviewerPlace {
   switch (place.backend) {
+    case "herdr-core":
+      return { backend: "herdr-core", pane: place.terminal };
     case "herdr":
       return { backend: "herdr", pane: place.pane };
     case "tmux":
@@ -1310,9 +1319,15 @@ function closeOnFailure(
 }
 
 /** A record's state and what the trigger knew of it, without where its review has got to. */
-function stateOf(record: StateRecord): Pick<StateRecord, "head" | "activity" | "owner" | "herdrWorkspace"> {
-  const { head, activity, owner, herdrWorkspace } = record;
-  return { head, activity, ...(owner === undefined ? {} : { owner }), ...(herdrWorkspace === undefined ? {} : { herdrWorkspace }) };
+function stateOf(record: StateRecord): Pick<StateRecord, "head" | "activity" | "owner" | "herdrWorkspace" | "herdrCore"> {
+  const { head, activity, owner, herdrWorkspace, herdrCore } = record;
+  return {
+    head,
+    activity,
+    ...(owner === undefined ? {} : { owner }),
+    ...(herdrWorkspace === undefined ? {} : { herdrWorkspace }),
+    ...(herdrCore === undefined ? {} : { herdrCore }),
+  };
 }
 
 /**

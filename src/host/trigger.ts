@@ -30,6 +30,7 @@ import { decideTrigger, type TriggerDecision, type TriggerKind } from "../loop/t
 import type { Deadline } from "../reviewers/deadline.ts";
 import { startDetached, type Detached } from "../sessions/detach.ts";
 import { isHerdrWorkspace } from "../sessions/herdr.ts";
+import { isHerdrCoreTerminal, type HerdrCoreTerminal } from "../sessions/herdr-core.ts";
 import { lockHolder } from "../sessions/lock-file.ts";
 import { stillRunning, type Presence, type ProcessIdentity } from "../sessions/process.ts";
 import { venueAt, type Change, type ReviewThread, type Venue } from "../venues/venue.ts";
@@ -53,7 +54,7 @@ export type TriggerRequest = {
   readonly venue?: Venue;
   /** The session that owns the work, where the caller knows it. */
   readonly owner?: Owner;
-  /** Read for `HERDR_WORKSPACE_ID`. */
+  /** Read for `HERDR_WORKSPACE_ID`, `HC_TERMINAL_ID` and `HC_TERMINAL_SOCKET`. */
   readonly environment: Readonly<Record<string, string | undefined>>;
   readonly until: Deadline;
   /** Whether a host is still running, asked within `boundMs`. `stillRunning` where not given. */
@@ -162,6 +163,7 @@ export function trigger(request: TriggerRequest): Triggered {
   let queued = false;
   if (decision.outcome === "queue") {
     const workspace = request.environment["HERDR_WORKSPACE_ID"];
+    const core = coreTerminalIn(request.environment);
     // A retry records no owner, so a state that fails again is not noted again.
     // The `squiz review` that retries it reports the result itself.
     const owner = record?.status === "failed" ? undefined : request.owner;
@@ -170,6 +172,7 @@ export function trigger(request: TriggerRequest): Triggered {
       ...(owner === undefined ? {} : { owner }),
       // Any other value would leave the record unreadable to every later trigger.
       ...(workspace !== undefined && isHerdrWorkspace(workspace) ? { herdrWorkspace: workspace } : {}),
+      ...(core === undefined ? {} : { herdrCore: core }),
       status: "queued",
     };
     const updated = updateState(
@@ -227,6 +230,21 @@ function startHost(request: TriggerRequest, episode: Episode): Detached {
     { command, args, cwd: episode.worktree, logPath: join(episode.directory, "host.log") },
     Math.max(START_FLOOR_MS, request.until.remaining()),
   );
+}
+
+/**
+ * The herdr-core terminal `environment` runs in, and the socket of its core.
+ *
+ * The round host runs outside every terminal, so these are all it has to start
+ * the reviewer under this one. Either missing, or of a shape herdr-core would
+ * not give, is no terminal: any other value would leave the record unreadable.
+ */
+function coreTerminalIn(environment: TriggerRequest["environment"]): HerdrCoreTerminal | undefined {
+  const terminal = environment["HC_TERMINAL_ID"];
+  const socket = environment["HC_TERMINAL_SOCKET"];
+  if (terminal === undefined || !isHerdrCoreTerminal(terminal)) return undefined;
+  if (socket === undefined || !socket.startsWith("/")) return undefined;
+  return { terminal, socket };
 }
 
 type Failed = Extract<Triggered, { readonly outcome: "failed" }>;

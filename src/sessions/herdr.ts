@@ -17,18 +17,18 @@
  * so a command that would exit at once is still running when it is read, and a
  * start that fails never lets the command run.
  *
- * Every call goes to the socket `HERDR_SOCKET_PATH` names, through a Node
- * process of its own, since the start is synchronous throughout. Herdr is
+ * Every call goes to the socket `HERDR_SOCKET_PATH` names, synchronously, since
+ * the start is synchronous throughout. Herdr is
  * before 1.0. Each answer is read field by field, and one that cannot be read
  * is a failure, never a pane. Nothing here throws.
  */
 
-import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { identityOf, type ProcessIdentity } from "./process.ts";
+import { callSocket } from "./socket-call.ts";
 
 export type HerdrEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -190,7 +190,7 @@ function startBehind(gate: string, command: PaneCommand, options: HerdrOptions):
 }
 
 /** The first executable file named `program` in a directory of `path`, as a shell would find it. */
-function onPath(program: string, path: string, directory: string): string | undefined {
+export function onPath(program: string, path: string, directory: string): string | undefined {
   for (const entry of path.split(":")) {
     const candidate = resolve(directory, entry, program);
     try {
@@ -268,29 +268,6 @@ type Answer =
   | { readonly outcome: "unknown"; readonly reason: string };
 
 /**
- * Send one request on the socket, and print the first line that comes back.
- *
- * Exits 3 where it could not connect, so nothing was sent. Any other failure
- * may have come after the request reached Herdr.
- */
-const CLIENT = `
-const [socket, request] = process.argv.slice(1);
-const connection = require("node:net").createConnection(socket);
-let connected = false;
-let answer = "";
-connection.on("connect", () => { connected = true; connection.write(request + "\\n"); });
-connection.on("data", (chunk) => {
-  answer += chunk;
-  const end = answer.indexOf("\\n");
-  if (end === -1) return;
-  process.stdout.write(answer.slice(0, end));
-  connection.destroy();
-});
-connection.on("error", (error) => { process.stderr.write(String(error.code ?? error.message)); process.exitCode = connected ? 2 : 3; });
-connection.on("close", () => { if (process.exitCode === undefined && answer.indexOf("\\n") === -1) process.exitCode = 2; });
-`;
-
-/**
  * Call `method` with `params` on the Herdr server, and read its answer.
  *
  * - **Answered**: a `result` and no `error`.
@@ -302,29 +279,15 @@ function herdr(method: string, params: unknown, options: HerdrOptions): Answer {
   const socket = options.environment["HERDR_SOCKET_PATH"] ?? "";
   if (socket === "") return { outcome: "absent", reason: "HERDR_SOCKET_PATH is not set" };
   const request = JSON.stringify({ id: `squiz:${method}`, method, params });
-  const run = spawnSync(process.execPath, ["-e", CLIENT, socket, request], {
-    encoding: "utf8",
-    env: {},
-    // Never zero, which `spawnSync` reads as no bound at all.
-    timeout: Math.max(1, options.boundMs),
-  });
-  if (run.error !== undefined) {
-    const code = "code" in run.error ? run.error.code : undefined;
-    if (code === "ETIMEDOUT") return { outcome: "unknown", reason: `Herdr did not answer within ${options.boundMs}ms` };
-    return { outcome: "unknown", reason: `the call to Herdr could not be run: ${run.error.message}` };
-  }
-  if (run.status === 3) {
-    return { outcome: "absent", reason: `no Herdr server answers at ${socket}: ${run.stderr.trim()}` };
-  }
-  if (run.status !== 0) {
-    const said = run.status === null ? `was killed by ${run.signal ?? "a signal"}` : `failed: ${run.stderr.trim()}`;
-    return { outcome: "unknown", reason: `the call to Herdr ${said}` };
-  }
+  const call = callSocket(socket, request, options.boundMs);
+  if (call.outcome === "timed out") return { outcome: "unknown", reason: `Herdr did not answer within ${options.boundMs}ms` };
+  if (call.outcome === "unconnected") return { outcome: "absent", reason: `no Herdr server answers at ${socket}: ${call.reason}` };
+  if (call.outcome === "failed") return { outcome: "unknown", reason: `the call to Herdr ${call.said}` };
   let parsed: unknown;
   try {
-    parsed = JSON.parse(run.stdout);
+    parsed = JSON.parse(call.line);
   } catch {
-    return { outcome: "unknown", reason: `Herdr answered with no JSON: ${JSON.stringify(run.stdout)}` };
+    return { outcome: "unknown", reason: `Herdr answered with no JSON: ${JSON.stringify(call.line)}` };
   }
   const result = field(parsed, "result");
   const error = field(parsed, "error");
@@ -334,7 +297,7 @@ function herdr(method: string, params: unknown, options: HerdrOptions): Answer {
     const message = field(error, "message");
     return { outcome: "refused", code, message: typeof message === "string" ? message : "" };
   }
-  return { outcome: "unknown", reason: `Herdr gave an answer it cannot be read by: ${run.stdout}` };
+  return { outcome: "unknown", reason: `Herdr gave an answer it cannot be read by: ${call.line}` };
 }
 
 function describe(answer: Answer): string {

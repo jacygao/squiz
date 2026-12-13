@@ -69,7 +69,7 @@ export type ReviewRequest = {
   /** Where the command ran. */
   readonly directory: string;
   readonly key: string;
-  /** Read for `HERDR_WORKSPACE_ID`. */
+  /** Read for `HERDR_WORKSPACE_ID`, `HC_TERMINAL_ID` and `HC_TERMINAL_SOCKET`. */
   readonly environment: Readonly<Record<string, string | undefined>>;
   /** The run's one deadline, counted from its start. 540 seconds from now where not given. */
   readonly until?: Deadline;

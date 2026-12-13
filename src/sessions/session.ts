@@ -1,6 +1,7 @@
 /**
- * Start a command as a session: in a Herdr pane, in a tmux window, or as a child
- * with no terminal, whichever the environment offers first.
+ * Start a command as a session: in a terminal of herdr-core under the coding
+ * agent's, in a Herdr pane, in a tmux window, or as a child with no terminal,
+ * whichever is offered first.
  *
  * What a start returns names the backend, the pane or window, and the identity
  * of the session's process. Written down, that is enough for a process that did
@@ -11,6 +12,13 @@
 
 import { startChild, type ChildCommand, type ChildProcessHandle, type ChildStart } from "./child.ts";
 import { insideHerdr, startInHerdrPane, type HerdrOptions, type PaneCommand, type PaneStart } from "./herdr.ts";
+import {
+  startInHerdrCore,
+  type CoreCommand,
+  type CoreOptions,
+  type CoreStart,
+  type HerdrCoreTerminal,
+} from "./herdr-core.ts";
 import type { ProcessIdentity } from "./process.ts";
 import { openWindow, type Environment, type TmuxWindow, type WindowOpening, type WindowRequest } from "./tmux.ts";
 
@@ -26,6 +34,12 @@ export type SessionRequest = {
   readonly startsWithinMs: number;
   /** The Herdr workspace to open the tab in. Without one, Herdr uses the focused workspace. */
   readonly workspace?: string;
+  /**
+   * The coding agent's terminal of herdr-core, which the session is started
+   * under. herdr-core is tried only where one is given, never from the
+   * environment, which may be some other session's.
+   */
+  readonly herdrCore?: HerdrCoreTerminal;
   /**
    * Set in the command's environment on every backend. A pane's command
    * otherwise has the pane server's environment, not the caller's.
@@ -45,22 +59,26 @@ export type SessionOptions = {
 };
 
 export type Backends = {
+  /** Where not given, herdr-core's own. */
+  readonly herdrCore?: (command: CoreCommand, options: CoreOptions) => CoreStart;
   readonly herdr: (command: PaneCommand, options: HerdrOptions) => PaneStart;
   readonly tmux: (request: WindowRequest, environment: Environment, boundMs: number) => WindowOpening;
   readonly child: (command: ChildCommand, environment: NodeJS.ProcessEnv, boundMs: number) => Promise<ChildStart>;
 };
 
 export type SessionPlace =
+  | ({ readonly backend: "herdr-core"; readonly identity: ProcessIdentity } & HerdrCoreTerminal)
   | { readonly backend: "herdr"; readonly pane: string; readonly identity: ProcessIdentity }
   | { readonly backend: "tmux"; readonly window: TmuxWindow; readonly identity: ProcessIdentity }
   | { readonly backend: "child"; readonly identity: ProcessIdentity };
 
 /** A pane or window a failed start left open, which may still be running the command. */
 export type LeftOpen =
+  | ({ readonly backend: "herdr-core" } & HerdrCoreTerminal)
   | { readonly backend: "herdr"; readonly pane: string }
   | { readonly backend: "tmux"; readonly window: TmuxWindow };
 
-export type Refusal = { readonly backend: "herdr" | "tmux"; readonly reason: string };
+export type Refusal = { readonly backend: "herdr-core" | "herdr" | "tmux"; readonly reason: string };
 
 export type SessionStart = {
   /** Why each backend tried before the one that started or failed opened nothing. */
@@ -89,8 +107,9 @@ export type SessionStart = {
 const BACKENDS: Backends = { herdr: startInHerdrPane, tmux: openWindow, child: startChild };
 
 /**
- * Start `request` in the first place the environment offers: a Herdr pane, a
- * tmux window, or a child with no terminal.
+ * Start `request` in the first place offered: a terminal of herdr-core under
+ * the one the request names, a Herdr pane, a tmux window, or a child with no
+ * terminal.
  *
  * A pane backend that refuses opened nothing, so the next is tried. One that
  * fails may have left the command running, so its failure is returned and
@@ -103,6 +122,30 @@ export async function startSession(
 ): Promise<SessionStart> {
   const { environment, boundMs } = options;
   const refusals: Refusal[] = [];
+
+  if (request.herdrCore !== undefined) {
+    const parent = request.herdrCore;
+    const command: CoreCommand = {
+      directory: request.directory,
+      name: request.name,
+      program: request.inPane.program,
+      arguments: request.inPane.arguments,
+      parent,
+      ...(request.variables === undefined ? {} : { variables: request.variables }),
+    };
+    const started = (backends.herdrCore ?? startInHerdrCore)(command, { environment, boundMs });
+    if (started.outcome === "started") {
+      const place: SessionPlace = { backend: "herdr-core", terminal: started.terminal, socket: parent.socket, identity: started.leader };
+      return { outcome: "started", place, refusals };
+    }
+    if (started.outcome === "failed") {
+      const leftOpen: LeftOpen | undefined =
+        started.terminalLeftOpen === undefined ? undefined : { backend: "herdr-core", terminal: started.terminalLeftOpen, socket: parent.socket };
+      // herdr-core runs the command as it answers, so a start that failed after that may have run it.
+      return failure("herdr-core", started.reason, leftOpen, true, refusals);
+    }
+    refusals.push({ backend: "herdr-core", reason: started.reason });
+  }
 
   if (insideHerdr(environment)) {
     const command: PaneCommand = {

@@ -37,6 +37,7 @@ import type { CleanClose, Rulings } from "../loop/episode-state.ts";
 import { updateState } from "../loop/state-update.ts";
 import { waitingNotes, type NoteFields } from "../sessions/notes.ts";
 import { squizStatus } from "../review/status.ts";
+import { closing, coreRefusal, startFakeCore, type FakeCore } from "../testing/fake-herdr-core.ts";
 import { standIn } from "../testing/stand-in.ts";
 import { githubVenue } from "../venues/github/venue.ts";
 import { openThread } from "../venues/local/record.ts";
@@ -674,6 +675,50 @@ test("a reviewer's pane Herdr refuses runs detached, and host.log keeps what Her
   assert.ok(record?.status === "reviewed", `recorded as ${JSON.stringify(record)}; the log says:\n${ran.log}`);
   assert.equal(record.round?.reviewer.backend, "detached");
   assert.match(ran.log, /^.*round 1: Herdr refused the reviewer's pane: .*layout_apply_failed: the tab bar is full$/mu);
+});
+
+/** A fake herdr-core in a directory of its own, stopped and removed once the test ends. */
+async function fakeCore(t: TestContext, answers: Parameters<typeof startFakeCore>[1]): Promise<FakeCore> {
+  const directory = mkdtempSync(join(tmpdir(), "sqhc-"));
+  const core = await startFakeCore(directory, answers);
+  t.after(() => {
+    core.stop();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  return core;
+}
+
+// The host's own environment names no terminal of herdr-core, as a round host's
+// does once it serves a state another trigger queued: the record is all it has.
+test("#998: a state queued from a herdr-core terminal has its reviewer started under that terminal, and status names it", async (t) => {
+  const core = await fakeCore(t, { "terminal.run": [{ runs: "t9" }], ...closing("t9") });
+  const ran = await host({
+    records: (fixture) => [{ ...queued(fixture.head()), herdrCore: { terminal: "t3", socket: core.socket } }],
+    reviewer: "sleep 1",
+    round: { sessionEnvironment: { PATH: process.env["PATH"] ?? "" } },
+  });
+
+  const [record] = recordsOf(ran.state);
+  assert.ok(record?.status === "reviewed", `recorded as ${JSON.stringify(record)}; the log says:\n${ran.log}`);
+  assert.deepEqual(record.round?.reviewer, { backend: "herdr-core", pane: "t9" });
+  const [run] = core.calls();
+  assert.equal(run?.method, "terminal.run");
+  assert.equal(run?.params["parent"], "t3");
+  assert.equal(run?.params["name"], `squiz-${PULL_REQUEST}-r1`);
+  assert.match(ran.status.stdout, new RegExp(`herdr-core squiz-${PULL_REQUEST}-r1`, "u"));
+});
+
+test("#998: a reviewer's terminal herdr-core refuses runs detached, and host.log keeps what herdr-core said", async (t) => {
+  const core = await fakeCore(t, { "terminal.run": [coreRefusal("not_found", 'no terminal "t3"')] });
+  const ran = await host({
+    records: (fixture) => [{ ...queued(fixture.head()), herdrCore: { terminal: "t3", socket: core.socket } }],
+    round: { sessionEnvironment: { PATH: process.env["PATH"] ?? "" } },
+  });
+
+  const [record] = recordsOf(ran.state);
+  assert.ok(record?.status === "reviewed", `recorded as ${JSON.stringify(record)}; the log says:\n${ran.log}`);
+  assert.equal(record.round?.reviewer.backend, "detached");
+  assert.match(ran.log, /^.*round 1: herdr-core refused the reviewer's terminal: terminal\.run refused: not_found: no terminal "t3"$/mu);
 });
 
 const tmuxInstalled = spawnSync("tmux", ["-V"], { stdio: "ignore" }).status === 0;
