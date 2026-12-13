@@ -402,14 +402,11 @@ async function noteOwners(episode: Episode, recorded: readonly Recorded[], log: 
 
 /**
  * The episode's change as its records and notes name it: the change the round
- * read, where it read the episode's own.
- *
- * Where it read none, or another, the venue has named nothing, and the name and
- * the rerun are made from the key alone, as a pull request's would be.
+ * read, where it read the episode's own, else as the venue named it from the key.
  */
 function episodeChange(episode: Episode, read: Change | undefined): Pick<Change, "key" | "name" | "rerun" | "summaryAt"> {
   if (read !== undefined && read.key === episode.key) return read;
-  return { key: episode.key, name: `PR #${episode.key}`, rerun: `squiz review ${episode.key}`, summaryAt: "on the pull request" };
+  return { key: episode.key, ...episode.named };
 }
 
 type Listing = { readonly threads: readonly ReviewThread[] } | { readonly reason: string };

@@ -30,6 +30,7 @@ test("everything an episode owns hangs off the directory the venue names for its
     key: "41",
     directory,
     stateFile: join(directory, "state.json"),
+    named: { name: "PR #41", rerun: "squiz review 41", summaryAt: "on the pull request" },
   });
 });
 
@@ -81,7 +82,7 @@ function oneKeyVenue(tree: string, head: string, asked: { key: string; worktree:
     readChange: () => ({ outcome: "found", change }),
     episodeDirectory: (where, key) => {
       asked.push({ key, worktree: where });
-      return key === "k41" ? { outcome: "found", directory: join(where, ".squiz", "k41") } : { outcome: "failed", reason: `no ${key} here` };
+      return key === "k41" ? { outcome: "found", directory: join(where, ".squiz", "k41"), named: change } : { outcome: "failed", reason: `no ${key} here` };
     },
     changeEnded: refuse,
     provideCommits: () => ({ outcome: "ready", alternates: [] }),

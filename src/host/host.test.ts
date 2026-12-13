@@ -30,7 +30,7 @@ import { startChild } from "../sessions/child.ts";
 import { lockHolder } from "../sessions/lock-file.ts";
 import { identityOf, stillRunning, type ProcessIdentity } from "../sessions/process.ts";
 import { readState, writeState, type EpisodeState, type RoundRecord } from "../loop/episode-state.ts";
-import type { Episode } from "../loop/episode.ts";
+import { episodeAt, type Episode } from "../loop/episode.ts";
 import { archivesIn, githubEpisode } from "../testing/episode.ts";
 import { putRecord, type Owner, type StateRecord } from "../loop/state-record.ts";
 import type { CleanClose, Rulings } from "../loop/episode-state.ts";
@@ -40,6 +40,7 @@ import { squizStatus } from "../review/status.ts";
 import { standIn } from "../testing/stand-in.ts";
 import { githubVenue } from "../venues/github/venue.ts";
 import { openThread } from "../venues/local/record.ts";
+import { localVenue } from "../venues/local/venue.ts";
 import type { Change, ReviewThread, Venue } from "../venues/venue.ts";
 import { runHost, type HostEnd, type HostSetup } from "./host.ts";
 import { takeEpisodeHostLock } from "./lock.ts";
@@ -143,6 +144,8 @@ type Arrangement = {
   readonly round?: Partial<HostSetup["round"]>;
   /** The adapter's resume, where it has one. */
   readonly resume?: Adapter["resume"];
+  /** The key the host is given, and its episode named by the round's venue. The pull request's number, by the GitHub venue, where none is given. */
+  readonly key?: string;
 };
 
 async function host(arranged: Arrangement): Promise<Hosted> {
@@ -171,7 +174,7 @@ async function host(arranged: Arrangement): Promise<Hosted> {
     git(worktree, ["commit", "--quiet", "--all", "--message", "the change under review"]);
 
     const listed = arranged.listedNumber ?? PULL_REQUEST;
-    const episode = githubEpisode(worktree, PULL_REQUEST);
+    const episode = arranged.key === undefined ? githubEpisode(worktree, PULL_REQUEST) : foundEpisode(arranged.round?.venue ?? githubVenue, worktree, arranged.key);
     const charterFile = join(root, "charter.md");
     await writeFile(charterFile, "What a good review is.\n", "utf8");
     standIn(binaries, "gh", GH_SCRIPT);
@@ -248,7 +251,7 @@ async function host(arranged: Arrangement): Promise<Hosted> {
 
     const end = await runHost({
       worktree,
-      key: String(PULL_REQUEST),
+      key: arranged.key ?? String(PULL_REQUEST),
       round: { config: { ...defaultConfig, timeout: 5, ...arranged.config }, adapter, charterFile, ...arranged.round, venue: arranged.round?.venue ?? githubVenue },
       ...arranged.host,
     });
@@ -287,6 +290,13 @@ async function host(arranged: Arrangement): Promise<Hosted> {
     spawnSync("chmod", ["-R", "u+rwx", root]);
     await rm(root, { recursive: true, force: true });
   }
+}
+
+/** The episode `venue` names for `key` in `worktree`. Throws where it names none. */
+function foundEpisode(venue: Venue, worktree: string, key: string): Episode {
+  const found = episodeAt(venue, worktree, key);
+  if (found.outcome !== "found") throw new Error(found.reason);
+  return found.episode;
 }
 
 function notesIn(episode: Episode): Record<string, readonly NoteFields[]> {
@@ -1681,7 +1691,10 @@ test("a reviewing record that cannot be written leaves the state failed, and its
 
   const [record] = recordsOf(ran.state);
   assert.ok(record?.status === "failed" && record.ownerNoted, `recorded as ${JSON.stringify(record)}`);
-  assert.match(onlyNote(ran, MAIN)["text"] ?? "", /the disk said no/u);
+  assert.equal(
+    onlyNote(ran, MAIN)["text"],
+    `Squiz could not review PR #${PULL_REQUEST} at ${ran.firstHead.slice(0, 7)}: no review ran: the reviewing record could not be written: the disk said no. \`squiz status\` lists it. A new commit, or running \`squiz review ${PULL_REQUEST}\` once, retries it.`,
+  );
 });
 
 test("each state a close leaves not reviewed gets a note for its owner saying why", async () => {
@@ -1979,7 +1992,11 @@ function fakeVenue(failing: Partial<Venue> = {}): { readonly venue: Venue; reado
       };
       return { outcome: "found", change };
     },
-    episodeDirectory: (worktree, key) => ({ outcome: "found", directory: join(worktree, ".squiz", key) }),
+    episodeDirectory: (worktree, key) => ({
+      outcome: "found",
+      directory: join(worktree, ".squiz", key),
+      named: { name: `PR #${key}`, rerun: `squiz review ${key}`, summaryAt: "on the pull request" },
+    }),
     changeEnded: () => ({ outcome: "open" }),
     provideCommits: () => ({ outcome: "ready", alternates: [] }),
     listThreads: () => ({ outcome: "listed", threads: [EARLIER_THREAD] }),
@@ -2155,4 +2172,58 @@ test("#820: a close on a change named the working tree whose summary was refused
   const [record] = recordsOf(ran.state);
   assert.ok(record?.status === "reviewed", `recorded as ${JSON.stringify(record)}`);
   assert.deepEqual(record.problems, ["the review of the working tree closed without its summary: the venue would not take the summary"]);
+});
+
+/** The command that reviews the local venue's change again, run in `worktree`. */
+function localRerun(worktree: string): string {
+  return `(cd '${worktree}' && squiz review)`;
+}
+
+test("#829: a round under the local venue that fails before reading its change writes a note naming the working tree and its rerun, never PR #local", async () => {
+  // No base.json, so the local venue reads no change.
+  const ran = await host({ key: "local", records: (fixture) => [queued(fixture.head(), null, MAIN)], round: { venue: localVenue } });
+
+  const [record] = recordsOf(ran.state);
+  assert.ok(record?.status === "failed", `recorded as ${JSON.stringify(record)}`);
+  assert.match(record.reason, /has no recorded base/u);
+  assert.equal(
+    onlyNote(ran, MAIN)["text"],
+    `Squiz could not review the working tree at ${ran.firstHead.slice(0, 7)}: ${record.reason}. \`squiz status\` lists it. A new commit, or running \`${localRerun(ran.worktree)}\` once, retries it.`,
+  );
+});
+
+test("#829: a reviewing record under the local venue that cannot be written leaves a note naming the working tree and its rerun, never PR #local", async () => {
+  let calls = 0;
+  const ran = await host({
+    key: "local",
+    records: (fixture) => [queued(fixture.head(), null, MAIN)],
+    round: { venue: localVenue },
+    host: {
+      // The first write is the reviewing record's.
+      update: (episode, change, options) => {
+        calls += 1;
+        return calls === 1 ? { outcome: "failed", reason: "the disk said no" } : updateState(episode, change, options);
+      },
+    },
+  });
+
+  assert.equal(
+    onlyNote(ran, MAIN)["text"],
+    `Squiz could not review the working tree at ${ran.firstHead.slice(0, 7)}: no review ran: the reviewing record could not be written: the disk said no. \`squiz status\` lists it. A new commit, or running \`${localRerun(ran.worktree)}\` once, retries it.`,
+  );
+});
+
+test("#829: a state queued on a closed episode under the local venue gets a note naming the working tree, never PR #local", async () => {
+  const ran = await host({
+    key: "local",
+    records: (fixture) => [queued(fixture.head(), null, MAIN)],
+    rounds: [EARLIER_ROUND],
+    closeReported: true,
+    round: { venue: localVenue },
+  });
+
+  assert.equal(
+    onlyNote(ran, MAIN)["text"],
+    `Squiz did not review the working tree at ${ran.firstHead.slice(0, 7)}: the episode had closed before a round took this state.`,
+  );
 });

@@ -102,7 +102,7 @@ export function archivedEpisodes(episode: Episode): ArchivesListing {
     .sort((one, other) => one - other)
     .map((number) => {
       const directory = join(archives, String(number));
-      return { worktree: episode.worktree, key: episode.key, directory, stateFile: join(directory, STATE_FILE) };
+      return { ...episode, directory, stateFile: join(directory, STATE_FILE) };
     });
   return { outcome: "listed", episodes };
 }
