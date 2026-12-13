@@ -277,6 +277,7 @@ async function hostRounds(setup: HostSetup, episode: Episode, lock: HostLock, lo
       state: { head: round.record.head, activity: round.record.activity },
       ...(round.record.herdrWorkspace === undefined ? {} : { workspace: round.record.herdrWorkspace }),
       ...(round.record.herdrCore === undefined ? {} : { herdrCore: round.record.herdrCore }),
+      ...(round.record.owner?.model === undefined ? {} : { codingAgentModel: round.record.owner.model }),
       reviewerStarted: (session) => {
         reviewer = session.pane === undefined ? { backend: session.backend } : { backend: session.backend, pane: session.pane };
         const noted = write((state) => {

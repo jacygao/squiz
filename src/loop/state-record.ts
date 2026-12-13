@@ -33,6 +33,8 @@ export type Owner = {
   readonly subagent?: string;
   /** Present only where the hook found one. */
   readonly messagingSocket?: string;
+  /** The model the work ran on, present only where the stop's payload named one. */
+  readonly model?: string;
 };
 
 export type Backend = "herdr-core" | "herdr" | "tmux" | "detached";
@@ -293,11 +295,16 @@ function ownerFrom(found: unknown): ReadOwner {
   if (socket !== undefined && !isText(socket)) {
     return { problem: `has "owner.messagingSocket" as ${render(socket)}` };
   }
+  const model = found["model"];
+  if (model !== undefined && !isText(model)) {
+    return { problem: `has "owner.model" as ${render(model)}` };
+  }
   return {
     owner: {
       sessionId,
       ...(subagent === undefined ? {} : { subagent }),
       ...(socket === undefined ? {} : { messagingSocket: socket }),
+      ...(model === undefined ? {} : { model }),
     },
   };
 }

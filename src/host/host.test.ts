@@ -100,6 +100,8 @@ type Hosted = {
   readonly worktree: string;
   /** What the run beside the summary request printed, empty where none ran. */
   readonly summaryHook: string;
+  /** The request body of the last summary posted, empty where none was. */
+  readonly summaryBody: string;
   /** The notes waiting in the episode's notes/, by session id. */
   readonly notes: Readonly<Record<string, readonly NoteFields[]>>;
   /** How many notes each session has in delivered/. */
@@ -146,6 +148,8 @@ type Arrangement = {
   readonly resume?: Adapter["resume"];
   /** The key the host is given, and its episode named by the round's venue. The pull request's number, by the GitHub venue, where none is given. */
   readonly key?: string;
+  /** What every reviewer start reports it spent, and on which models. `COST`, which names none, where none is given. */
+  readonly cost?: RoundCost;
 };
 
 async function host(arranged: Arrangement): Promise<Hosted> {
@@ -241,7 +245,7 @@ async function host(arranged: Arrangement): Promise<Hosted> {
           return { cost: COST, result: { kind: "unparsed", reason: "the output was not JSON" } };
         }
         return {
-          cost: COST,
+          cost: arranged.cost ?? COST,
           result: { kind: "reviewed", findings: arranged.findings?.[started - 1] ?? [], verdicts: arranged.verdicts?.[started - 1] ?? [] },
         };
       },
@@ -271,6 +275,7 @@ async function host(arranged: Arrangement): Promise<Hosted> {
       worktreeLeft: existsSync(worktree),
       worktree,
       summaryHook: existsSync(join(binaries, "on-summary.out")) ? readFileSync(join(binaries, "on-summary.out"), "utf8") : "",
+      summaryBody: existsSync(join(binaries, "body-summary")) ? readFileSync(join(binaries, "body-summary"), "utf8") : "",
       notes: notesIn(episode),
       delivered: deliveredIn(episode),
       resumes: resumesIn(episode),
@@ -451,6 +456,7 @@ const GH_SCRIPT = [
   "  *'v3.diff'*) kind=diff ;;",
   "esac",
   'printf \'%s\\n\' "$kind" >> "$dir/kinds"',
+  'printf \'%s\' "$body" > "$dir/body-$kind"',
   'if [ -f "$dir/on-$kind.sh" ]; then sh "$dir/on-$kind.sh" >> "$dir/on-$kind.out" 2>&1; fi',
   'answer="$dir/answer-$kind"',
   'if [ ! -f "$answer" ]; then',
@@ -2427,4 +2433,15 @@ test("#744: with keepAwake set, idle sleep is held off while the reviewer runs, 
   assert.ok(heldAtStart, `no hold was running as the reviewer started; the log says:\n${ran.log}`);
   assert.ok(holder !== undefined && !running(holder), "the hold outlived the round");
   assert.match(ran.log, /^.* round 1: idle sleep is no longer held off$/mu);
+});
+
+test("#922: the summary names the round the reviewer ran on the model the state's owner ran on", async () => {
+  const ran = await host({
+    records: (fixture) => [queued(fixture.head(), null, { ...MAIN, model: "claude-opus-5-5" })],
+    cost: { ...COST, models: ["anthropic/claude-opus-5-5"] },
+  });
+
+  assert.ok(ran.kinds.includes("summary"), `no summary was posted: ${ran.kinds.join(", ")}\n${ran.log}`);
+  const { body } = JSON.parse(ran.summaryBody) as { body: string };
+  assert.match(body, /^- The reviewer ran on the coding agent's own model, `anthropic\/claude-opus-5-5`, in round 1$/mu, `the summary posted was:\n${body}`);
 });

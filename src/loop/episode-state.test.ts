@@ -113,6 +113,17 @@ test("what each round reviewed, raised and ruled comes back as written (#586)", 
   assert.deepEqual(readState(episode), { outcome: "read", state });
 });
 
+test("#922: the model the coding agent did a round's work on comes back as written", (t) => {
+  const episode = episodeIn(t);
+  const state: EpisodeState = {
+    rounds: [{ ...firstRound, codingAgentModel: "claude-sonnet-5-5" }, secondRound],
+    spentOutsideRounds: unspent,
+  };
+
+  writeState(episode, state);
+  assert.deepEqual(readState(episode), { outcome: "read", state });
+});
+
 test("a round's unposted replies are added to its own entry and no other (#586)", () => {
   const state: EpisodeState = { rounds: [firstRound, secondRound], spentOutsideRounds: unspent };
   const lines = ["`a.ts:1` — A (ruled fixed, and the reviewer's reply could not be posted on its thread)"];

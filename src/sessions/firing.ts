@@ -50,6 +50,8 @@ export type Owner = {
   readonly sessionId: string;
   /** Absent where no socket reaches the owner. */
   readonly socket?: string;
+  /** The model the work ran on, as the payload names it. Absent where the payload names none. */
+  readonly model?: string;
 };
 
 export type Firing =
@@ -108,7 +110,12 @@ export function readFiring(text: string, environment: HookEnvironment): FiringRe
     return unreadable('the payload carries no "session_id", which names the owner');
   }
   const socket = underCopilot(environment) ? undefined : environment["CLAUDE_CODE_MESSAGING_SOCKET"];
-  const owner: Owner = socket === undefined || socket === "" ? { sessionId } : { sessionId, socket };
+  const model = payload["model"];
+  const owner: Owner = {
+    sessionId,
+    ...(socket === undefined || socket === "" ? {} : { socket }),
+    ...(isModelName(model) ? { model } : {}),
+  };
 
   if (event === "Stop") {
     const named = transcriptSession(payload["transcript_path"]);
@@ -172,7 +179,7 @@ export async function readFiringWithSocket(text: string, environment: HookEnviro
   const { sessionId } = read.firing.owner;
   const socket = extensionSocket(text, sessionId);
   if (socket === undefined || !(await listening(socket, PROBE_BOUND_MS))) return read;
-  return { outcome: "read", firing: { ...read.firing, owner: { sessionId, socket } } };
+  return { outcome: "read", firing: { ...read.firing, owner: { ...read.firing.owner, socket } } };
 }
 
 // Copilot waits on its Stop hook before the session goes idle, so a socket that
@@ -194,6 +201,17 @@ function extensionSocket(text: string, sessionId: string): string | undefined {
   // ".." would put the socket outside every session's directory.
   if (sessionId === "." || sessionId === ".." || transcriptSession(transcript) !== sessionId) return undefined;
   return join(dirname(transcript), "squiz.sock");
+}
+
+/**
+ * Whether `value` reads as a model's name: up to 200 letters, digits and
+ * `. _ : / @ + - [ ]`, starting with a letter, a digit or `@`.
+ *
+ * Anything else is dropped rather than refused. The model is only ever shown to
+ * a person, and a stop that failed over it would cost the review.
+ */
+function isModelName(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9@][A-Za-z0-9._:/@+\-[\]]{0,199}$/u.test(value);
 }
 
 function underCopilot(environment: HookEnvironment): boolean {

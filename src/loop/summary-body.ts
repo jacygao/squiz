@@ -23,7 +23,8 @@ import type { Failed, Noted, PostedFindings, PreExisting } from "./post-findings
 import type { ClosingReason } from "./round-decision.ts";
 import { namedStates, type LeftNotReviewed, type StoppingBound } from "./round-end.ts";
 import { mutated, type AppliedVerdicts } from "./verdicts.ts";
-import { renderReviewerLine } from "./reviewer-line.ts";
+import { modelSpan, renderReviewerLine, roundsNamed } from "./reviewer-line.ts";
+import { sameModel } from "./same-model.ts";
 import { renderSpendLine } from "./spend-line.ts";
 import type { ReviewThread } from "../venues/venue.ts";
 import type { StateRecord } from "./state-record.ts";
@@ -274,9 +275,10 @@ function oneLine(text: string): string {
  * they were posted, which runs `high` severity first, then the threads kept open
  * with no reason on them, then the threads closed with no reply on them, round
  * by round, then the rulings that could not be applied. The rounds
- * the time bound cut short follow them, and the bound that closed the episode
- * comes last: the findings and the threads are each about one defect, the cuts
- * are about the rounds, and the bound is about the episode.
+ * the time bound cut short follow them, then the rounds the reviewer ran on the
+ * coding agent's own model, and the bound that closed the episode comes last:
+ * the findings and the threads are each about one defect, the cuts and the
+ * models are about the rounds, and the bound is about the episode.
  */
 function notes(episode: ClosedEpisode): readonly string[] {
   const lines = [
@@ -289,6 +291,7 @@ function notes(episode: ClosedEpisode): readonly string[] {
     ].map((note) => `- ${note}`),
     ...unreadNotes(episode.rounds),
     ...cutShort(episode.rounds),
+    ...ownModel(episode.rounds),
     ...closedEarly(episode.because, episode.leftNotReviewed, episode.failed === true),
   ];
   if (lines.length === 0) return [];
@@ -353,6 +356,31 @@ function cutShort(rounds: readonly RoundRecord[]): readonly string[] {
           `- The review was cut short by the ${round.cutShortAtSeconds}-second time bound` +
             ` in round ${index + 1}, and the round kept only the findings it had reported by then`,
         ],
+  );
+}
+
+/**
+ * One line for each model the reviewer ran on that was the coding agent's own,
+ * naming the rounds, in the order the rounds first named each.
+ *
+ * Names `sameModel` reads as one model share a line, under the spelling the
+ * first round reported. A round whose stop named no model, or whose run
+ * reported none, is never named: nothing says the two were the same.
+ */
+function ownModel(rounds: readonly RoundRecord[]): readonly string[] {
+  const lines: { readonly model: string; readonly rounds: number[] }[] = [];
+  rounds.forEach((round, index) => {
+    const { codingAgentModel } = round;
+    if (codingAgentModel === undefined) return;
+    for (const model of round.models ?? []) {
+      if (!sameModel(codingAgentModel, model)) continue;
+      const line = lines.find((held) => sameModel(held.model, model));
+      if (line === undefined) lines.push({ model, rounds: [index + 1] });
+      else if (!line.rounds.includes(index + 1)) line.rounds.push(index + 1);
+    }
+  });
+  return lines.map(
+    (line) => `- The reviewer ran on the coding agent's own model, ${modelSpan(line.model)}, in ${roundsNamed(line.rounds)}`,
   );
 }
 

@@ -23,7 +23,7 @@ import { readState } from "../loop/episode-state.ts";
 import { githubEpisode } from "../testing/episode.ts";
 import { processesNaming, stopEveryNaming } from "../sessions/leftovers.ts";
 import { standIn } from "../testing/stand-in.ts";
-import { CLAUDE_CODE_STOP, COPILOT_STOP, COPILOT_SUBAGENT_STOP, withCwd } from "../sessions/stop-payloads.ts";
+import { CLAUDE_CODE_MODEL_STOP, CLAUDE_CODE_MODEL_SUBAGENT_STOP, CLAUDE_CODE_STOP, COPILOT_STOP, COPILOT_SUBAGENT_STOP, withCwd } from "../sessions/stop-payloads.ts";
 import { CLAUDE_CODE_PROMPT, COPILOT_PROMPT, COPILOT_SUBAGENT_PROMPT } from "../sessions/prompt-payloads.ts";
 
 const hookModule = new URL("./hook.ts", import.meta.url).href;
@@ -932,4 +932,53 @@ test("#870: a prompt outside any git repository records nothing and says nothing
     assert.deepEqual(fired, { code: 0, stderr: "", stdout: "", elapsedMs: fired.elapsedMs });
     assert.equal(existsSync(join(place.bin, ".squiz")), false);
   });
+});
+
+test("#922: Claude Code 2.1.346's Stop records the model the session ran with its owner", async () => {
+  await withPlace(async (place) => {
+    const fired = await fire(place, { payload: withCwd(CLAUDE_CODE_MODEL_STOP, place.worktree), environment: { CLAUDE_CODE_MESSAGING_SOCKET: SOCKET } });
+
+    assert.deepEqual(fired, { code: 0, stderr: "", stdout: "", elapsedMs: fired.elapsedMs });
+    assert.deepEqual(recordsIn(place), [
+      {
+        head: HEAD,
+        activity: null,
+        owner: { sessionId: "08e98362-c9df-42ee-9e85-40d77f79f241", messagingSocket: SOCKET, model: "claude-sonnet-5-5" },
+        status: "queued",
+      },
+    ]);
+  });
+});
+
+test("#922: Claude Code 2.1.346's SubagentStop records the subagent's model, not its parent's", async () => {
+  await withPlace(async (place) => {
+    const fired = await fire(place, { payload: withCwd(CLAUDE_CODE_MODEL_SUBAGENT_STOP, place.worktree), environment: { CLAUDE_CODE_MESSAGING_SOCKET: SOCKET } });
+
+    assert.deepEqual(fired, { code: 0, stderr: "", stdout: "", elapsedMs: fired.elapsedMs });
+    assert.deepEqual(recordsIn(place), [
+      {
+        head: HEAD,
+        activity: null,
+        owner: { sessionId: "08e98362-c9df-42ee-9e85-40d77f79f241", subagent: "ae1ce294c47e5d0c2", messagingSocket: SOCKET, model: "claude-haiku-5-5" },
+        status: "queued",
+      },
+    ]);
+  });
+});
+
+// The model is only ever shown to a person, so one the hook cannot use is left
+// out rather than costing the review.
+test("#922: a Stop whose model is not a model's name queues the state with no model, and says nothing", async () => {
+  for (const model of [42, "", "   ", "claude\nopus", "`claude`", "x".repeat(201), { id: "claude-opus-5-5" }]) {
+    await withPlace(async (place) => {
+      const fired = await fire(place, { payload: stopPayload(place.worktree, { model }), environment: { CLAUDE_CODE_MESSAGING_SOCKET: SOCKET } });
+
+      assert.deepEqual(fired, { code: 0, stderr: "", stdout: "", elapsedMs: fired.elapsedMs }, `for ${JSON.stringify(model)}`);
+      assert.deepEqual(
+        recordsIn(place),
+        [{ head: HEAD, activity: null, owner: { sessionId: SESSION_ID, messagingSocket: SOCKET }, status: "queued" }],
+        `for ${JSON.stringify(model)}`,
+      );
+    });
+  }
 });
