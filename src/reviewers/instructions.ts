@@ -75,6 +75,7 @@ function partFor(root: string, name: string, handed: Set<string>): string | unde
   } catch (cause) {
     return unreadable(name, cause);
   }
+  // Only the part that would be handed is checked, so a huge file is never read to its end.
   if (read.bytes.includes(0)) return `\`${name}\` is not text, and is not given here.`;
   // Streaming holds back a character the bound cut through, rather than
   // decoding its first bytes as a replacement character.

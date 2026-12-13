@@ -723,7 +723,7 @@ charter, `AGENTS.md` first:
 - A file that is a link to the other is handed once.
 - A link whose target is outside the snapshot is not followed.
 - Past its first 64 KiB a file is cut, and the reviewer is told to read the rest.
-- A file holding a NUL byte is not handed.
+- A file whose first 64 KiB hold a NUL byte is not handed.
 
 A file that is there and not handed is named, with why, in its place. Where the
 snapshot holds neither, the charter is handed alone.
