@@ -765,6 +765,43 @@ test("closingIssues keeps a comment inside a code span that a run of backticks d
   });
 });
 
+test("closingIssues keeps a comment inside a code span that crosses a line", async () => {
+  await withRepository(async (worktree) => {
+    const body = "## Acceptance criteria\n\n- [ ] Preserve `<!-- keep -->\nmarker` verbatim.";
+    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] Preserve `<!-- keep -->\nmarker` verbatim." }] });
+    });
+  });
+});
+
+test("closingIssues reads nothing inside a comment opened mid-line and closed on a later line", async () => {
+  await withRepository(async (worktree) => {
+    const body = "## Acceptance criteria\n\nVisible requirement. <!--\nHidden template guidance.\n-->";
+    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "Visible requirement." }] });
+    });
+  });
+});
+
+test("closingIssues ends a paragraph at a comment block, so an underlined heading after one is named by its own lines", async () => {
+  await withRepository(async (worktree) => {
+    const opened = "Example prose\n<!-- template guidance -->\nAcceptance criteria\n---\n\n- [ ] It works.";
+    const ended = "## Acceptance criteria\n\nIt works.\n<!-- template guidance -->\nBackground\n---\n\nUnrelated text.";
+    await withFakeGh([pullRequestRow(), closing([issue(1, opened), issue(2, ended)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, {
+        outcome: "read",
+        issues: [
+          { reference: "#1", title: "Issue 1", criteria: "- [ ] It works." },
+          { reference: "#2", title: "Issue 2", criteria: "It works." },
+        ],
+      });
+    });
+  });
+});
+
 test("closingIssues does not close a fence on a line that opens one with an info string", async () => {
   await withRepository(async (worktree) => {
     const body = "## Example\n\n~~~\n~~~markdown\n## Acceptance criteria\n- [ ] Example only.\n~~~\n\n## Acceptance criteria\n\n- [ ] The real one.";

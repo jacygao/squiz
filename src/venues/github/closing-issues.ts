@@ -74,6 +74,11 @@ function acceptanceCriteria(body: string): string | null {
   let inList = false;
   const section: string[] = [];
   for (const line of lines) {
+    if (line === null) {
+      paragraph = [];
+      inList = false;
+      continue;
+    }
     if (fence !== null) {
       if (closesFence(line, fence)) fence = null;
       if (level > 0) section.push(line);
@@ -92,7 +97,7 @@ function acceptanceCriteria(body: string): string | null {
       if (line.trim() === "") {
         paragraph = [];
         inList = false;
-      } else if (/^\s{0,3}([-*+]|\d{1,9}[.)])(\s|$)/u.test(line) || inList) {
+      } else if (LIST_ITEM.test(line) || inList) {
         paragraph = [];
         inList = true;
       } else {
@@ -118,44 +123,68 @@ function acceptanceCriteria(body: string): string | null {
 }
 
 /**
- * `lines` with each HTML comment outside a fenced block taken out, and a line
- * that held only comment dropped.
+ * `lines` with each HTML comment outside a fenced block taken out.
  *
- * A comment is a block from a line that opens with `<!--` to the line holding
- * `-->`, or `<!-- … -->` whole within one line and outside a code span. Any
- * other `<!--` is text.
+ * - A comment block runs from a line that opens with `<!--` to the line holding
+ *   `-->`. It leaves `null` in its place, which ends the paragraph above it as a
+ *   blank line would, and is carried as nothing.
+ * - Any other comment lies within one block of text, which ends at a blank line
+ *   or at a line that starts another block, and may cross that block's lines.
+ *   A code span is matched first, so a comment inside one stays as written, and
+ *   a `<!--` that nothing in its block closes is text.
  */
-function withoutComments(lines: readonly string[]): readonly string[] {
-  const kept: string[] = [];
-  let fence: string | null = null;
-  let inBlock = false;
-  for (const line of lines) {
+function withoutComments(lines: readonly string[]): readonly (string | null)[] {
+  const kept: (string | null)[] = [];
+  let block: string[] = [];
+  const endBlock = (): void => {
+    if (block.length === 0) return;
+    const text = block.join("\n").replaceAll(INLINE, (match) => (match.startsWith("`") ? match : ""));
+    // A line that held only comment would end the paragraph it sat in.
+    kept.push(...text.split("\n").filter((line) => line.trim() !== ""));
+    block = [];
+  };
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at] ?? "";
+    const fence = opensFence(line);
     if (fence !== null) {
-      if (closesFence(line, fence)) fence = null;
+      endBlock();
+      kept.push(line);
+      while (++at < lines.length) {
+        const inside = lines[at] ?? "";
+        kept.push(inside);
+        if (closesFence(inside, fence)) break;
+      }
+      continue;
+    }
+    if (/^\s{0,3}<!--/u.test(line)) {
+      endBlock();
+      kept.push(null);
+      let end = line.indexOf("-->", line.indexOf("<!--") + 4);
+      while (end < 0 && ++at < lines.length) end = (lines[at] ?? "").indexOf("-->");
+      // A comment block that nothing closes runs to the end of the body.
+      if (end < 0) break;
+      const rest = (lines[at] ?? "").slice(end + 3).trim();
+      if (rest !== "") kept.push(rest, null);
+      continue;
+    }
+    if (line.trim() === "") {
+      endBlock();
       kept.push(line);
       continue;
     }
-    let rest = line;
-    let from = 0;
-    if (!inBlock && /^\s{0,3}<!--/u.test(line)) {
-      inBlock = true;
-      from = line.indexOf("<!--") + 4;
-    }
-    if (inBlock) {
-      const end = line.indexOf("-->", from);
-      if (end < 0) continue;
-      inBlock = false;
-      rest = line.slice(end + 3);
-    }
-    // A code span, which opens and closes on runs of backticks of one length, is
-    // matched first, so a comment inside one stays as written.
-    const left = rest.replaceAll(/(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|<!--.*?-->/gu, (match) => (match.startsWith("<!--") ? "" : match));
-    if (left.trim() === "" && left !== line) continue;
-    fence = opensFence(left);
-    kept.push(left === line ? line : left.trimEnd());
+    if (LIST_ITEM.test(line)) endBlock();
+    block.push(line);
+    // A heading or a rule is a block of one line.
+    if (atxHeading(line) !== null || RULE.test(line)) endBlock();
   }
+  endBlock();
   return kept;
 }
+
+// A code span, opened and closed by runs of backticks of one length, or a comment with the spaces before it.
+const INLINE = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|[ \t]*<!--[\s\S]*?-->/gu;
+const LIST_ITEM = /^\s{0,3}([-*+]|\d{1,9}[.)])(\s|$)/u;
+const RULE = /^\s{0,3}(=+|-+)\s*$/u;
 
 type Heading = { readonly depth: number; readonly text: string; readonly underlined: boolean };
 
@@ -167,7 +196,7 @@ function atxHeading(line: string): Heading | null {
 
 /** The heading `line` makes of the `paragraph` above it, where `line` is a rule of `=` or `-`. */
 function underlined(line: string, paragraph: readonly string[]): Heading | null {
-  const rule = /^\s{0,3}(=+|-+)\s*$/u.exec(line)?.[1];
+  const rule = RULE.exec(line)?.[1];
   if (rule === undefined) return null;
   const text = paragraph.map((above) => above.trim()).join(" ");
   return { depth: rule.startsWith("=") ? 1 : 2, text, underlined: true };
