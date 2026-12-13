@@ -15,7 +15,7 @@
 
 import { join } from "node:path";
 
-import type { Failed, Venue } from "../venues/venue.ts";
+import type { ChangeName, Failed, Venue } from "../venues/venue.ts";
 
 const stateFileName = "state.json";
 
@@ -29,6 +29,8 @@ export type Episode = {
   readonly directory: string;
   /** The change, what each round spent, and what was spent outside them. */
   readonly stateFile: string;
+  /** How the venue names the change for the key, for a message written before or without reading it. */
+  readonly named: ChangeName;
 };
 
 /**
@@ -43,7 +45,7 @@ export function episodeAt(
   const named = venue.episodeDirectory(worktree, key);
   if (named.outcome !== "found") return named;
   const { directory } = named;
-  return { outcome: "found", episode: { worktree, key, directory, stateFile: join(directory, stateFileName) } };
+  return { outcome: "found", episode: { worktree, key, directory, stateFile: join(directory, stateFileName), named: named.named } };
 }
 
 /**

@@ -43,6 +43,9 @@ export type Change = {
   readonly unreported?: string;
 };
 
+/** How every message names a change, known from its key before any change is read. */
+export type ChangeName = Pick<Change, "name" | "rerun" | "summaryAt">;
+
 export type Failed = { readonly outcome: "failed"; readonly reason: string };
 
 export type ChangeLookup =
@@ -103,14 +106,16 @@ export interface Venue {
    */
   readChange(worktree: string, asked: string | null, until: Deadline): ChangeLookup;
   /**
-   * The episode's directory for `key` in `worktree`, found from the key alone,
-   * before any change is read. Every process that names the episode calls it,
-   * so the hook, the round host and the commands reach one directory.
+   * The episode's directory for `key` in `worktree`, and how a message names
+   * its change, found from the key alone, before any change is read. Every
+   * process that names the episode calls it, so the hook, the round host and
+   * the commands reach one directory. `named` is what a reading of the change
+   * would give, for a message written where none was read.
    */
   episodeDirectory(
     worktree: string,
     key: string,
-  ): { readonly outcome: "found"; readonly directory: string } | Failed;
+  ): { readonly outcome: "found"; readonly directory: string; readonly named: ChangeName } | Failed;
   /**
    * Whether the change `key` names in `worktree` has ended, as a pull request
    * does once it is merged or closed. "failed" is no answer either way, and a

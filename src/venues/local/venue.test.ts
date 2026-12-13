@@ -65,11 +65,20 @@ test("a start outside any git worktree records nothing, and says why", (t) => {
 });
 
 test("the episode is .squiz/local/ for the key local, and none for a pull request's number", () => {
-  assert.deepEqual(localVenue.episodeDirectory("/work/squiz-a", "local"), {
-    outcome: "found",
-    directory: "/work/squiz-a/.squiz/local",
-  });
+  const found = localVenue.episodeDirectory("/work/squiz-a", "local");
+  assert.ok(found.outcome === "found", JSON.stringify(found));
+  assert.equal(found.directory, "/work/squiz-a/.squiz/local");
   assert.deepEqual(localVenue.episodeDirectory("/work/squiz-a", "41"), { outcome: "failed", reason: REFUSAL });
+});
+
+test("#829: the episode for the key local names its change as reading the change does, before any change is read", (t) => {
+  const worktree = worktreeIn(t);
+  const found = localVenue.episodeDirectory(worktree, "local");
+  assert.ok(found.outcome === "found", JSON.stringify(found));
+  localVenue.recordStart(worktree, deadlineIn(30_000));
+  const { name, rerun, summaryAt } = changeIn(worktree);
+
+  assert.deepEqual(found.named, { name, rerun, summaryAt });
 });
 
 test("a pull request's number reads no change, with the line squiz review refuses one with", (t) => {

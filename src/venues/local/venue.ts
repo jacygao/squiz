@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 import type { Deadline } from "../../reviewers/deadline.ts";
 import { worktreeToplevel } from "../../worktree/toplevel.ts";
-import type { Change, ChangeLookup, Failed, ThreadPosting, Venue } from "../venue.ts";
+import type { Change, ChangeLookup, ChangeName, Failed, ThreadPosting, Venue } from "../venue.ts";
 import { localDirectory, readBase, recordBase } from "./base.ts";
 import { buildHead, provideCommits } from "./head.ts";
 import { readPrompt, recordPrompt } from "./prompt.ts";
@@ -45,7 +45,7 @@ export const localVenue: Venue = {
   readChange,
   episodeDirectory(worktree, key) {
     if (key !== LOCAL_KEY) return failed(REFUSAL);
-    return { outcome: "found", directory: localDirectory(worktree) };
+    return { outcome: "found", directory: localDirectory(worktree), named: namedIn(worktree) };
   },
   // The working tree is never merged or closed.
   changeEnded: (_worktree, key) => (key === LOCAL_KEY ? { outcome: "open" } : failed(REFUSAL)),
@@ -111,16 +111,14 @@ function readChange(directory: string, asked: string | null, until: Deadline): C
   const description = descriptionIn(root);
   if ("outcome" in description) return description;
 
-  const rerun = inWorktree(root, "squiz review");
+  const named = namedIn(root);
   const change: WorkingTreeChange = {
     key: LOCAL_KEY,
-    name: "the working tree",
-    rerun,
-    summaryAt: `in ${summaryPath(localDirectory(root))}`,
+    ...named,
     followUp: [
       `Fix what applies in ${root}, and reply on each thread with`,
       `\`${inWorktree(root, "squiz reply <id> <text>")}\` to say what you changed or why`,
-      `you disagree. Then run \`${rerun}\` again.`,
+      `you disagree. Then run \`${named.rerun}\` again.`,
     ].join("\n"),
     base: base.base,
     head: built.head,
@@ -128,6 +126,10 @@ function readChange(directory: string, asked: string | null, until: Deadline): C
     worktree: root,
   };
   return { outcome: "found", change };
+}
+
+function namedIn(worktree: string): ChangeName {
+  return { name: "the working tree", rerun: inWorktree(worktree, "squiz review"), summaryAt: `in ${summaryPath(localDirectory(worktree))}` };
 }
 
 /**

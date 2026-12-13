@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { currentBranch } from "../../hook/branch.ts";
 import type { Deadline } from "../../reviewers/deadline.ts";
 import { fetchCommits, runGit } from "../../worktree/git.ts";
-import type { Change, ChangeLookup, Failed, ThreadPosting, Venue } from "../venue.ts";
+import type { Change, ChangeLookup, ChangeName, Failed, ThreadPosting, Venue } from "../venue.ts";
 import type { GhCall } from "./gh.ts";
 import { postFileThread, postThread, type ThreadPosting as GitHubThreadPosting } from "./post-thread.ts";
 import { findPullRequestForBranch, findPullRequestNodeId, pullRequestEnd, pullRequestHead, type PullRequest } from "./pull-request.ts";
@@ -69,7 +69,7 @@ export const githubVenue: Venue = {
   episodeDirectory(worktree, key) {
     const number = numberIn(key);
     if (typeof number !== "number") return number;
-    return { outcome: "found", directory: join(worktree, EPISODES, key) };
+    return { outcome: "found", directory: join(worktree, EPISODES, key), named: namedFor(number) };
   },
   changeEnded(worktree, key, until) {
     const number = numberIn(key);
@@ -216,13 +216,15 @@ function pushedCommit(worktree: string, until: Deadline): string | undefined | F
   return pushed.status === 0 ? pushed.stdout.trim() : undefined;
 }
 
+function namedFor(number: number): ChangeName {
+  return { name: `PR #${number}`, rerun: `squiz review ${number}`, summaryAt: "on the pull request" };
+}
+
 function changeOf(pullRequest: PullRequest, worktree: string): PullRequestChange {
   const { number } = pullRequest;
   return {
     key: String(number),
-    name: `PR #${number}`,
-    rerun: `squiz review ${number}`,
-    summaryAt: "on the pull request",
+    ...namedFor(number),
     followUp: followUpFor(number, worktree),
     base: pullRequest.baseSha,
     head: pullRequest.headSha,

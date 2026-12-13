@@ -500,11 +500,12 @@ test("readChange fails, with git's reason, where the branch could not be resolve
   }
 });
 
-test("episodeDirectory is .squiz/<key>/ in the worktree for a pull request's number, found before any change is read, and runs no gh", async () => {
+test("episodeDirectory is .squiz/<key>/ in the worktree for a pull request's number, names the pull request, is found before any change is read, and runs no gh", async () => {
   await withFakeGh([], (gh) => {
     assert.deepEqual(githubVenue.episodeDirectory("/work/squiz", "142"), {
       outcome: "found",
       directory: "/work/squiz/.squiz/142",
+      named: { name: "PR #142", rerun: "squiz review 142", summaryAt: "on the pull request" },
     });
     assert.equal(gh.calls(), 0, "naming the directory asked GitHub something");
   });
