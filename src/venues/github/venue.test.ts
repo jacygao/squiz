@@ -341,13 +341,88 @@ test("readChange is none where no open pull request has the branch as its head",
   });
 });
 
-test("readChange is none where the number asked for is not the branch's pull request", async () => {
+/** What `gh pr view --json state,headRefName` prints for a pull request. */
+function viewed(state: string, headRefName = "fix-41"): Answer {
+  return { stdout: `${JSON.stringify({ headRefName, state })}\n` };
+}
+
+/** Whether the nth call asked `gh` for pull request 41's state and head branch. */
+function askedForPullRequest41(gh: Fake, nth: number): void {
+  const args = gh.argumentsAt(nth);
+  assert.deepEqual(args.slice(0, 3), ["pr", "view", "41"], `call ${nth} was ${JSON.stringify(args)}`);
+  const fields = args[args.indexOf("--json") + 1]?.split(",") ?? [];
+  assert.ok(fields.includes("state") && fields.includes("headRefName"), `call ${nth} asked for ${JSON.stringify(fields)}`);
+}
+
+test("#966: readChange names the asked pull request's head branch where the branch checked out has another pull request", async () => {
   await withRepository(async (worktree) => {
-    await withFakeGh([pullRequestRow()], () => {
+    await withFakeGh([pullRequestRow(), viewed("OPEN")], (gh) => {
       assert.deepEqual(githubVenue.readChange(worktree, "41", deadlineIn(10_000)), {
         outcome: "none",
-        reason: `PR #41 is not the open pull request whose head is "feature", which ${JSON.stringify(worktree)} has checked out: that is PR #142`,
+        reason: `PR #41's head is "fix-41", and ${JSON.stringify(worktree)} has "feature" checked out`,
       });
+      askedForPullRequest41(gh, 2);
+    });
+  });
+});
+
+test("#966: readChange names the asked pull request's head branch where the branch checked out has no pull request", async () => {
+  await withRepository(async (worktree) => {
+    await withFakeGh([{ stdout: "[]\n" }, viewed("OPEN")], (gh) => {
+      assert.deepEqual(githubVenue.readChange(worktree, "41", deadlineIn(10_000)), {
+        outcome: "none",
+        reason: `PR #41's head is "fix-41", and ${JSON.stringify(worktree)} has "feature" checked out`,
+      });
+      askedForPullRequest41(gh, 2);
+    });
+  });
+});
+
+test("#966: readChange names the asked pull request's head branch on a detached HEAD", async () => {
+  await withRepository(async (worktree, commit) => {
+    git(worktree, "checkout", "--quiet", "--detach", commit);
+    await withFakeGh([viewed("OPEN")], (gh) => {
+      assert.deepEqual(githubVenue.readChange(worktree, "41", deadlineIn(10_000)), {
+        outcome: "none",
+        reason: `PR #41's head is "fix-41", and HEAD is detached in ${JSON.stringify(worktree)}`,
+      });
+      askedForPullRequest41(gh, 1);
+    });
+  });
+});
+
+test("#966: readChange says the asked pull request is merged or closed, where the branch checked out is not its head", async () => {
+  for (const [state, said] of [["MERGED", "merged"], ["CLOSED", "closed"]] as const) {
+    await withRepository(async (worktree) => {
+      await withFakeGh([{ stdout: "[]\n" }, viewed(state)], () => {
+        assert.deepEqual(githubVenue.readChange(worktree, "41", deadlineIn(10_000)), {
+          outcome: "none",
+          reason: `PR #41 is ${said}, and only an open pull request is reviewed`,
+        });
+      });
+    });
+  }
+});
+
+test("#966: readChange fails, with gh's reason, where the asked pull request could not be looked up", async () => {
+  await withRepository(async (worktree) => {
+    await withFakeGh([{ stdout: "[]\n" }, { stderr: "error connecting to api.github.com\n", status: 1 }], () => {
+      assert.deepEqual(githubVenue.readChange(worktree, "41", deadlineIn(10_000)), {
+        outcome: "failed",
+        reason: "PR #41 could not be looked up: gh exited 1: error connecting to api.github.com",
+      });
+    });
+  });
+});
+
+test("#966: readChange fails with the branch lookup's own reason where it could not be made, and asks nothing about the number", async () => {
+  await withRepository(async (worktree) => {
+    await withFakeGh([{ stderr: "error connecting to api.github.com\n", status: 1 }], (gh) => {
+      assert.deepEqual(githubVenue.readChange(worktree, "41", deadlineIn(10_000)), {
+        outcome: "failed",
+        reason: `the pull request for "feature" could not be looked up: gh exited 1: error connecting to api.github.com`,
+      });
+      assert.equal(gh.calls(), 1);
     });
   });
 });

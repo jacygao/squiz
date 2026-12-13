@@ -16,7 +16,7 @@ import { fetchCommits, runGit } from "../../worktree/git.ts";
 import type { Change, ChangeLookup, Failed, ThreadPosting, Venue } from "../venue.ts";
 import type { GhCall } from "./gh.ts";
 import { postFileThread, postThread, type ThreadPosting as GitHubThreadPosting } from "./post-thread.ts";
-import { findPullRequestForBranch, findPullRequestNodeId, pullRequestEnd, type PullRequest } from "./pull-request.ts";
+import { findPullRequestForBranch, findPullRequestNodeId, pullRequestEnd, pullRequestHead, type PullRequest } from "./pull-request.ts";
 import { postIssueComment, postSummary } from "./summary.ts";
 import { reopenThread, replyInThread, resolveThread } from "./thread-actions.ts";
 import { listReviewThreads } from "./threads.ts";
@@ -129,33 +129,45 @@ function nodeIdOf(change: Change, number: number, call: GhCall): string | Failed
 /**
  * The open pull request whose head is the branch `worktree` has checked out,
  * and the one `asked` names where a key was given.
+ *
+ * Where it is not, the asked pull request is looked up by its number, so the
+ * reason names the branch it would be reviewed on.
  */
 function readChange(worktree: string, asked: string | null, until: Deadline): ChangeLookup {
+  let number: number | null = null;
   if (asked !== null) {
-    const number = numberIn(asked);
-    if (typeof number !== "number") return none(number.reason);
+    const parsed = numberIn(asked);
+    if (typeof parsed !== "number") return none(parsed.reason);
+    number = parsed;
   }
   const where = JSON.stringify(worktree);
   const branch = currentBranch(worktree, until);
   if (branch.outcome === "failed") return failed(`the current branch could not be resolved: ${branch.reason}`);
   if (branch.outcome === "detached") {
+    if (number !== null) return notCheckedOut(number, `HEAD is detached in ${where}`, worktree, until);
     return none(`HEAD is detached in ${where}, so no pull request has it as its head`);
   }
 
   const named = JSON.stringify(branch.name);
   const found = findPullRequestForBranch(branch.name, { directory: worktree, until });
   if (found.outcome === "failed") return failed(`the pull request for ${named} could not be looked up: ${found.reason}`);
-  if (found.outcome === "none") return none(`no open pull request has ${named} as its head, in ${where}`);
-  if (asked !== null && String(found.number) !== asked) {
-    return none(
-      `PR #${asked} is not the open pull request whose head is ${named}, which ${where} has checked out: that is PR #${found.number}`,
-    );
+  if (number !== null && (found.outcome === "none" || found.number !== number)) {
+    return notCheckedOut(number, `${where} has ${named} checked out`, worktree, until);
   }
+  if (found.outcome === "none") return none(`no open pull request has ${named} as its head, in ${where}`);
   if (found.draft) return { outcome: "held", line: draftLine(found.number) };
   const change = changeOf(found, worktree);
   const unreported = unreportedPush(worktree, change.head, until);
   if (typeof unreported === "object") return failed(`whether ${change.name}'s head has this worktree's push could not be told: ${unreported.reason}`);
   return { outcome: "found", change: unreported === undefined ? change : { ...change, unreported } };
+}
+
+/** Why pull request `number` cannot be reviewed in `worktree`, whose checkout `checkedOut` describes. */
+function notCheckedOut(number: number, checkedOut: string, worktree: string, until: Deadline): ChangeLookup {
+  const head = pullRequestHead(number, { directory: worktree, until });
+  if (head.outcome === "failed") return failed(`PR #${number} could not be looked up: ${head.reason}`);
+  if (head.outcome === "ended") return none(`PR #${number} is ${head.how}, and only an open pull request is reviewed`);
+  return none(`PR #${number}'s head is ${JSON.stringify(head.headRef)}, and ${checkedOut}`);
 }
 
 /**

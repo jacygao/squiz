@@ -720,11 +720,53 @@ test("squiz review with a key the venue names no episode for exits 1 saying why,
   }
 });
 
-test("squiz review on a detached HEAD exits 1 with the gate's line, and prints nothing on stdout", async () => {
-  const result = await run(shim, ["review", "41"], { cwd: elsewhere });
+/**
+ * Run `squiz review 41` in `cwd` against a `gh` that knows PR #41 is open with
+ * `fix-41` as its head, and that no open pull request has any other branch.
+ */
+async function reviewElsewhere(cwd: string): Promise<Run> {
+  const fakes = await mkdtemp(join(tmpdir(), "squiz-gh-view-"));
+  try {
+    standIn(
+      fakes,
+      "gh",
+      [
+        "#!/bin/sh",
+        `if [ "$1 $2 $3" = "pr view 41" ]; then echo '{"headRefName":"fix-41","state":"OPEN"}'; exit 0; fi`,
+        `if [ "$1 $2" = "pr list" ]; then echo '[]'; exit 0; fi`,
+        `echo "gh was asked $*" >&2; exit 9`,
+        "",
+      ].join("\n"),
+    );
+    return await run(shim, ["review", "41"], { cwd, path: `${fakes}:${process.env["PATH"] ?? ""}` });
+  } finally {
+    await rm(fakes, { recursive: true, force: true });
+  }
+}
+
+test("#966: squiz review on a detached HEAD exits 1 naming the pull request's head branch, and prints nothing on stdout", async () => {
+  const result = await reviewElsewhere(elsewhere);
 
   assert.equal(result.code, 1);
-  assert.equal(result.stderr, `${detachedHere()}squiz: put these lines in your report rather than running squiz review again\n`);
+  assert.equal(
+    result.stderr,
+    `squiz: no review ran: PR #41's head is "fix-41", and HEAD is detached in ${JSON.stringify(realpathSync(elsewhere))}\n` +
+      "squiz: put these lines in your report rather than running squiz review again\n",
+  );
+  assert.equal(result.stdout, "");
+});
+
+test("#966: squiz review on a branch that is not the pull request's head exits 1 naming the branch to run it on", async () => {
+  const result = await reviewElsewhere(onABranch);
+
+  assert.equal(result.code, 1);
+  assert.ok(
+    result.stderr.endsWith(
+      `squiz: no review ran: PR #41's head is "fix-41", and ${JSON.stringify(realpathSync(onABranch))} has "main" checked out\n` +
+        "squiz: put these lines in your report rather than running squiz review again\n",
+    ),
+    result.stderr,
+  );
   assert.equal(result.stdout, "");
 });
 

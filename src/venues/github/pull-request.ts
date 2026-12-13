@@ -54,6 +54,12 @@ export type PullRequestEnd =
   | { readonly outcome: "open" }
   | Failure;
 
+/** Where pull request `number` can be reviewed from: its head branch, where it is open. */
+export type PullRequestHead =
+  | { readonly outcome: "open"; readonly headRef: string }
+  | { readonly outcome: "ended"; readonly how: "merged" | "closed" }
+  | Failure;
+
 /** The `PR_` node id GitHub gave for a pull request's number. */
 export type NodeIdLookup = { readonly outcome: "found"; readonly nodeId: string } | Failure;
 
@@ -105,7 +111,29 @@ export function findPullRequestNodeId(number: number, call: GhCall): NodeIdLooku
 
 /** Whether pull request `number` is merged, closed or open. Never throws. */
 export function pullRequestEnd(number: number, call: GhCall): PullRequestEnd {
-  const run = runGh(["pr", "view", String(number), "--json", "state"], call);
+  const row = viewed(number, ["state"], call);
+  if (row.outcome === "failed") return row;
+  return endOf(number, row.fields, row.stdout);
+}
+
+/** Pull request `number`'s head branch where it is open, or how it ended. Never throws. */
+export function pullRequestHead(number: number, call: GhCall): PullRequestHead {
+  const row = viewed(number, ["state", "headRefName"], call);
+  if (row.outcome === "failed") return row;
+  const end = endOf(number, row.fields, row.stdout);
+  if (end.outcome !== "open") return end;
+  const headRef = textOf(row.fields["headRefName"]);
+  if (headRef === null) return failed(`gh answered for PR #${number} with no head branch: ${saidBy(row.stdout)}`);
+  return { outcome: "open", headRef };
+}
+
+/** The fields `gh pr view` printed for pull request `number`. */
+function viewed(
+  number: number,
+  fields: readonly string[],
+  call: GhCall,
+): { readonly outcome: "viewed"; readonly fields: Readonly<Record<string, unknown>>; readonly stdout: string } | Failure {
+  const run = runGh(["pr", "view", String(number), "--json", fields.join(",")], call);
   if (run.outcome !== "ran") return failed(run.reason);
   let parsed: unknown;
   try {
@@ -113,11 +141,15 @@ export function pullRequestEnd(number: number, call: GhCall): PullRequestEnd {
   } catch {
     return failed(`gh answered with what is not JSON: ${saidBy(run.stdout)}`);
   }
-  const state = rowOf(parsed)?.["state"];
+  return { outcome: "viewed", fields: rowOf(parsed) ?? {}, stdout: run.stdout };
+}
+
+function endOf(number: number, fields: Readonly<Record<string, unknown>>, stdout: string): PullRequestEnd {
+  const state = fields["state"];
   if (state === "MERGED") return { outcome: "ended", how: "merged" };
   if (state === "CLOSED") return { outcome: "ended", how: "closed" };
   if (state === "OPEN") return { outcome: "open" };
-  return failed(`gh answered for PR #${number} with no state it can be read by: ${saidBy(run.stdout)}`);
+  return failed(`gh answered for PR #${number} with no state it can be read by: ${saidBy(stdout)}`);
 }
 
 /**
