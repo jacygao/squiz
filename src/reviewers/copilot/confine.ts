@@ -11,8 +11,7 @@
  * trusted every one of them. Under a home of the round's own Copilot trusts nothing. The
  * credential is in the system's credential store, and the home is given who the
  * user is signed in as, which is how Copilot finds it there. Nothing else of the
- * user's configuration reaches the reviewer except its default model, and that
- * only where the project configured none.
+ * user's configuration reaches the reviewer, their model included.
  *
  * Nothing here throws. Every outcome is a value the caller reads.
  */
@@ -21,19 +20,15 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import type { Confinement, Invocation } from "../adapter.ts";
-import { carryLogins, copilotToken, userSettings } from "../../sessions/copilot-settings.ts";
+import { carryLogins, copilotToken } from "../../sessions/copilot-settings.ts";
 import { AGENT_NAME } from "./argv.ts";
 
 /**
  * Prepare the round's `COPILOT_HOME`, and say what to add to Copilot's
- * environment. `environment` is the round host's own, where the user's
- * Copilot settings and default model are found.
+ * environment. `environment` is the round host's own, where who the user is
+ * signed in as is found.
  */
 export function confine(invocation: Invocation, environment: NodeJS.ProcessEnv = process.env): Confinement {
-  // A configured model is on the command line, where `--model` wins over the variable.
-  const model = invocation.model === null ? userModel(environment) : undefined;
-  if (typeof model === "object") return { outcome: "failed", reason: model.problem };
-
   let charter: string;
   try {
     charter = readFileSync(invocation.charterFile, "utf8");
@@ -65,10 +60,9 @@ export function confine(invocation: Invocation, environment: NodeJS.ProcessEnv =
       // holds. Copilot reads empty as off, where an unset variable would leave
       // whatever the round host inherited.
       COPILOT_ALLOW_ALL: "",
-      // Set even where the host carries it, and set empty where the user has no
-      // default, because a pane runs with its server's environment rather than
-      // the host's, and the line puts a non-empty value on `--model`.
-      ...(invocation.model === null ? { COPILOT_MODEL: model ?? "" } : {}),
+      // The model is on `--model`. Copilot reads empty as unset, and a pane runs
+      // with its server's environment, where an unset variable leaves its value.
+      COPILOT_MODEL: "",
     },
   };
 }
@@ -77,21 +71,6 @@ export function confine(invocation: Invocation, environment: NodeJS.ProcessEnv =
 function agentFile(charter: string, instructions: string): string {
   const body = instructions === "" ? charter : `${charter}\n\n${instructions}`;
   return `---\nname: ${AGENT_NAME}\ndescription: Reviews a pull request for squiz.\n---\n\n${body}`;
-}
-
-/**
- * The user's default model: the host's `COPILOT_MODEL`, or else `model` in the
- * user's own `settings.json`. `undefined` where the user has neither.
- */
-export function userModel(environment: NodeJS.ProcessEnv): string | undefined | { readonly problem: string } {
-  const set = environment["COPILOT_MODEL"];
-  if (set !== undefined && set.trim() !== "") return set;
-
-  const read = userSettings(environment);
-  if (read.outcome === "absent") return undefined;
-  if (read.outcome === "unreadable") return { problem: read.problem };
-  const model = read.settings["model"];
-  return typeof model === "string" && model.trim() !== "" ? model : undefined;
 }
 
 function reasonFor(cause: unknown): string {

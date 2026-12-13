@@ -302,7 +302,8 @@ async function roundWithin(
 
 /**
  * The reason a setup failure gives, naming the model the run was handed where it
- * completed no message: the configured one, or else the user's default.
+ * completed no message: the configured one, or else squiz's default for the
+ * adapter, or else the user's.
  *
  * A CLI that refuses a model it does not offer exits before its first request,
  * and in a pane what it said may not reach the round, so the model is named as
@@ -313,6 +314,9 @@ function withModel(reason: string, invocation: Invocation, adapter: Adapter, spe
   if ((spent?.messages ?? 0) > 0) return reason;
   if (invocation.model !== null) {
     return `${reason}; "model" in .squiz.json is "${invocation.model}", which the reviewer's CLI may not offer`;
+  }
+  if (adapter.defaultModel !== undefined) {
+    return `${reason}; .squiz.json sets no "model", and squiz's default, "${adapter.defaultModel}", may not be one the reviewer's CLI offers`;
   }
   const user = adapter.userModel?.(process.env);
   if (typeof user !== "string") return reason;

@@ -68,65 +68,22 @@ test("COPILOT_ALLOW_ALL is set, and set empty, whatever the host carries", (t) =
   assert.equal(environment["COPILOT_ALLOW_ALL"], "");
 });
 
-test("the user's default model is read from their own settings and handed over as COPILOT_MODEL", (t) => {
+// A pane runs with its server's environment rather than the host's, so a
+// variable left unset carries whatever that server has.
+test("#929: COPILOT_MODEL is handed over empty, whatever the host and the user's settings name, model configured or not", (t) => {
   const { invocation, home } = fixture(t);
-  settingsIn(join(home, ".copilot"), JSON.stringify({ model: "gpt-6-astra", effortLevel: "high" }));
-  const environment = environmentOf(confine(invocation, { HOME: home }));
-  assert.equal(environment["COPILOT_MODEL"], "gpt-6-astra");
-  assert.deepEqual(Object.keys(environment).toSorted(), ["COPILOT_ALLOW_ALL", "COPILOT_HOME", "COPILOT_MODEL"]);
+  settingsIn(join(home, ".copilot"), JSON.stringify({ model: "claude-haiku-4.5" }));
+  for (const model of [null, "gpt-5-mini"]) {
+    const environment = environmentOf(confine({ ...invocation, model }, { HOME: home, COPILOT_MODEL: "claude-sonnet-5" }));
+    assert.equal(environment["COPILOT_MODEL"], "", `with model ${String(model)}, the user's model could reach Copilot`);
+    assert.deepEqual(Object.keys(environment).toSorted(), ["COPILOT_ALLOW_ALL", "COPILOT_HOME", "COPILOT_MODEL"]);
+  }
 });
 
-// The configured model is on the command line, and `--model` wins over the
-// variable. Nothing of the user's model is read, so settings that would fail the
-// read do not fail a round that has no use for them.
-test("a configured model hands over no COPILOT_MODEL, and reads none of the user's settings", (t) => {
-  const { invocation, home } = fixture(t);
-  settingsIn(join(home, ".copilot"), "{ not json");
-  const environment = environmentOf(
-    confine({ ...invocation, model: "gpt-5-mini" }, { HOME: home, COPILOT_MODEL: "gpt-6-astra" }),
-  );
-  assert.deepEqual(Object.keys(environment).toSorted(), ["COPILOT_ALLOW_ALL", "COPILOT_HOME"]);
-});
-
-test("the user's settings are read under the COPILOT_HOME the user set", (t) => {
-  const { invocation, home } = fixture(t);
-  settingsIn(join(home, ".copilot"), JSON.stringify({ model: "not-this-one" }));
-  settingsIn(join(home, "elsewhere"), JSON.stringify({ model: "claude-haiku-4.5" }));
-  const environment = environmentOf(confine(invocation, { HOME: home, COPILOT_HOME: join(home, "elsewhere") }));
-  assert.equal(environment["COPILOT_MODEL"], "claude-haiku-4.5");
-  assert.equal(environment["COPILOT_HOME"], join(invocation.directory, invocation.sessionDirectory));
-});
-
-test("a COPILOT_MODEL the host carries is the user's default, and is handed on over the settings", (t) => {
-  const { invocation, home } = fixture(t);
-  settingsIn(join(home, ".copilot"), JSON.stringify({ model: "gpt-6-astra" }));
-  const environment = environmentOf(confine(invocation, { HOME: home, COPILOT_MODEL: "gpt-5-mini" }));
-  assert.equal(environment["COPILOT_MODEL"], "gpt-5-mini");
-});
-
-// A pane runs with its server's environment, and the line puts a non-empty
-// COPILOT_MODEL on `--model`, so a stale one there would be made mandatory.
-test("where the user has no default model, COPILOT_MODEL is handed over empty, so a pane's own cannot reach --model", (t) => {
-  const { invocation, home } = fixture(t);
-  const environment = environmentOf(confine(invocation, { HOME: home }));
-  assert.equal(environment["COPILOT_MODEL"], "", "an absent variable leaves whatever a pane's server carries");
-  settingsIn(join(home, ".copilot"), JSON.stringify({ effortLevel: "high" }));
-  assert.equal(environmentOf(confine(invocation, { HOME: home, COPILOT_MODEL: "" }))["COPILOT_MODEL"], "");
-});
-
-test("settings carrying a comment line are still read", (t) => {
-  const { invocation, home } = fixture(t);
-  settingsIn(join(home, ".copilot"), '// User settings.\n{\n  "model": "gpt-6-astra"\n}\n');
-  assert.equal(environmentOf(confine(invocation, { HOME: home }))["COPILOT_MODEL"], "gpt-6-astra");
-});
-
-// A round run on a model other than the user's could be the coding agent's own.
-test("settings that cannot be read as JSON fail the confinement", (t) => {
+test("#929: settings that cannot be read fail no round, because a round reads no model from them", (t) => {
   const { invocation, home } = fixture(t);
   settingsIn(join(home, ".copilot"), '{ "model": ');
-  const confinement = confine(invocation, { HOME: home });
-  assert.equal(confinement.outcome, "failed");
-  assert.match(confinement.outcome === "failed" ? confinement.reason : "", /settings\.json/u);
+  assert.equal(confine(invocation, { HOME: home }).outcome, "prepared");
 });
 
 test("a charter that cannot be read fails the confinement", (t) => {

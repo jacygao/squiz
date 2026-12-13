@@ -6,9 +6,12 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { adapterFor } from "../reviewers/adapters.ts";
 import { oldGitScript, realGit } from "../testing/old-git.ts";
 import { standIn } from "../testing/stand-in.ts";
 import { CHECKS, copilotCopies, pathLink, squizDoctor, type Check, type DoctorContext } from "./doctor.ts";
+
+const DEFAULT_MODEL = adapterFor("copilot").defaultModel;
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), "squiz-653-doctor-")));
 after(() => {
@@ -378,13 +381,13 @@ test("with Claude Code missing and copilot installed, Claude Code is not require
 });
 
 test("with copilot both the reviewer and installed, the coding agent's row says its features and the reviewer's its model", () => {
-  const base = withCopilot('{"experimental": true, "model": "gpt-6-astra"}');
+  const base = withCopilot('{"experimental": true}');
 
   const printed = squizDoctor({ ...base, directory: repository('{"reviewer":"copilot"}') });
 
   assert.deepEqual(
     printed.stdout.split("\n").filter((line) => /copilot/iu.test(line) && !/cannot listen/u.test(line)),
-    ["copilot 1.2.0, experimental features on", `Reviewer copilot 1.2.0 (${squizFile()}), model gpt-6-astra, Copilot's default. Signed in with Copilot's own login; the check spent one request on gpt-6-astra`],
+    ["copilot 1.2.0, experimental features on", `Reviewer copilot 1.2.0 (${squizFile()}), model ${DEFAULT_MODEL}, squiz's default. Signed in with Copilot's own login; the check spent one request on ${DEFAULT_MODEL}`],
   );
 });
 
@@ -544,41 +547,25 @@ test("a pi that is not installed fails the row and names pi", () => {
   assert.equal(row.exit, 1);
 });
 
-test("with copilot as the reviewer, the row names Copilot and its default model, and that it is signed in", () => {
+test("#929: with no model in .squiz.json, Copilot's row names squiz's default, over the user's Copilot settings and COPILOT_MODEL", () => {
   const base = context({ ...EVERY_FAKE, copilot: COPILOT });
-  settingsAt(String(base.environment.HOME), ".copilot/settings.json", '// Managed by Copilot\n{"model":"gpt-6-astra"}');
+  settingsAt(String(base.environment.HOME), ".copilot/settings.json", '{"model":"claude-haiku-4.5"}');
 
-  const printed = squizDoctor({ ...base, directory: repository('{"reviewer":"copilot"}') });
+  const printed = squizDoctor({ ...base, directory: repository('{"reviewer":"copilot"}'), environment: { ...base.environment, COPILOT_MODEL: "claude-sonnet-5" } });
 
-  assert.equal(reviewerLine(printed.stdout), `Reviewer copilot 1.0.92 (${squizFile()}), model gpt-6-astra, Copilot's default. Signed in with Copilot's own login; the check spent one request on gpt-6-astra`);
+  assert.equal(reviewerLine(printed.stdout), `Reviewer copilot 1.0.92 (${squizFile()}), model ${DEFAULT_MODEL}, squiz's default. Signed in with Copilot's own login; the check spent one request on ${DEFAULT_MODEL}`);
   assert.doesNotMatch(printed.stdout, /^Reviewer pi/mu);
   assert.equal(printed.exit, 0);
 });
 
-test("Copilot's default is COPILOT_MODEL where the environment sets it", () => {
-  const row = reviewerRow({ ...EVERY_FAKE, copilot: COPILOT }, repository('{"reviewer":"copilot"}'), { COPILOT_MODEL: "claude-sonnet-5" });
-
-  assert.equal(row.line, `Reviewer copilot 1.0.92 (${squizFile()}), model claude-sonnet-5, Copilot's default. Signed in with Copilot's own login; the check spent one request on claude-sonnet-5`);
-});
-
-test("with copilot as the reviewer and no model anywhere, the model is unknown", () => {
-  const row = reviewerRow({ ...EVERY_FAKE, copilot: COPILOT }, repository('{"reviewer":"copilot"}'));
-
-  assert.equal(
-    row.line,
-    `Reviewer copilot 1.0.92 (${squizFile()}), model unknown: neither .squiz.json nor Copilot's settings name one. Signed in with Copilot's own login; the check spent one request on the model Copilot falls back to`,
-  );
-});
-
-test("Copilot settings a round could not read fail the row, because the round would fail on them", () => {
+test("#929: Copilot settings that cannot be read leave the row passing, because a round reads no model from them", () => {
   const base = context({ ...EVERY_FAKE, copilot: COPILOT });
   settingsAt(String(base.environment.HOME), ".copilot/settings.json", "[1, 2]");
 
   const printed = squizDoctor({ ...base, directory: repository('{"reviewer":"copilot"}') });
 
-  assert.match(reviewerLine(printed.stdout), /: model unknown: the user's Copilot settings .+ are not an object$/u);
-  assert.ok(reviewerLine(printed.stdout).startsWith(`Reviewer copilot 1.0.92 (${squizFile()}): `), reviewerLine(printed.stdout));
-  assert.equal(printed.exit, 1);
+  assert.equal(reviewerLine(printed.stdout), `Reviewer copilot 1.0.92 (${squizFile()}), model ${DEFAULT_MODEL}, squiz's default. Signed in with Copilot's own login; the check spent one request on ${DEFAULT_MODEL}`);
+  assert.equal(printed.exit, 0);
 });
 
 test("a model .squiz.json names leaves Copilot's own settings unread, as a round leaves them", () => {
@@ -777,28 +764,14 @@ test("the sign-in is checked with one prompt on the model .squiz.json configures
   );
 });
 
-test("with no model in .squiz.json, the sign-in prompt runs on Copilot's default, which the prompt's own COPILOT_HOME would not name (#771)", () => {
+test("#929: with no model in .squiz.json, the sign-in prompt runs on squiz's default, as a round does, and not on the user's", () => {
   const row = signInRow("echo OK", {}, '{"reviewer":"copilot"}', '{"model":"claude-sonnet-5"}');
 
   assert.deepEqual(
     row.started.filter((line) => line.startsWith("argument=")),
-    ["argument=-p", "argument=Reply with the single word OK.", "argument=--model", "argument=claude-sonnet-5", "argument=--no-ask-user"],
-  );
-  assert.equal(row.line, `Reviewer copilot 1.0.93 (${squizFile()}), model claude-sonnet-5, Copilot's default. Signed in with Copilot's own login; the check spent one request on claude-sonnet-5`);
-});
-
-test("with no model anywhere, the sign-in prompt names none and runs on what Copilot falls back to, as a round does (#771)", () => {
-  const row = signInRow("echo OK", {}, '{"reviewer":"copilot"}');
-
-  assert.deepEqual(
-    row.started.filter((line) => line.startsWith("argument=")),
-    ["argument=-p", "argument=Reply with the single word OK.", "argument=--no-ask-user"],
+    ["argument=-p", "argument=Reply with the single word OK.", "argument=--model", `argument=${DEFAULT_MODEL}`, "argument=--no-ask-user"],
   );
   assert.equal(valueOf(row.started, "COPILOT_MODEL"), "", "COPILOT_MODEL was not set empty, so one in the user's environment could reach the prompt");
-  assert.equal(
-    row.line,
-    `Reviewer copilot 1.0.93 (${squizFile()}), model unknown: neither .squiz.json nor Copilot's settings name one. Signed in with Copilot's own login; the check spent one request on the model Copilot falls back to`,
-  );
 });
 
 test("the sign-in check runs under a COPILOT_HOME and gh configuration of its own, with the token variables empty, as a round does", () => {

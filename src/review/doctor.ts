@@ -573,16 +573,17 @@ const reviewer: Check = (context) => {
   if (found.outcome === "absent") return { level: "failed", line: `Reviewer ${config.reviewer}${from}: not found` };
   if (found.outcome === "failed") return { level: "failed", line: `Reviewer ${config.reviewer}${from}: could not be run: ${found.reason}` };
   const installed = `Reviewer ${config.reviewer} ${found.version}${from}`;
-  const usable = (line: string): Row => (config.reviewer === "copilot" ? copilotSignIn(line, undefined, config, context) : { level: "present", line });
   const onModel = (line: string, model: string): Row =>
     config.reviewer === "copilot" ? copilotSignIn(line, model, config, context) : withThinking(line, config, context);
 
   if (config.model !== null) return onModel(`${installed}, model ${config.model}, from ${configFileName}`, config.model);
+  const adapter = adapterFor(config.reviewer);
+  if (adapter.defaultModel !== undefined) return onModel(`${installed}, model ${adapter.defaultModel}, squiz's default`, adapter.defaultModel);
   const cli = config.reviewer === "pi" ? "pi" : "Copilot";
-  const user = adapterFor(config.reviewer).userModel?.(context.environment);
+  const user = adapter.userModel?.(context.environment);
   if (typeof user === "string") return onModel(`${installed}, model ${user}, ${cli}'s default`, user);
   // The levels on offer are a model's, so with no model named there is no level to report.
-  if (user === undefined) return usable(`${installed}, model unknown: neither ${configFileName} nor ${cli}'s settings name one`);
+  if (user === undefined) return { level: "present", line: `${installed}, model unknown: neither ${configFileName} nor ${cli}'s settings name one` };
   if (user.failsTheRound) return { level: "failed", line: `${installed}: model unknown: ${user.problem}` };
   return { level: "warning", line: `${installed}: warning: model unknown: ${user.problem}` };
 };
@@ -607,16 +608,15 @@ function withThinking(line: string, config: Config, context: DoctorContext): Row
  * `line`, ending with whether Copilot is signed in. Only a request that reaches
  * the model shows it, because no Copilot command reports its login without one.
  *
- * The prompt runs as a round runs the reviewer: on the round's `model`, under a
+ * The prompt runs as a round runs the reviewer: on the round's model, under a
  * `COPILOT_HOME` of its own that is given who the user is signed in as, and a
  * `gh` configuration of its own, with the token variables empty, so it passes
- * wherever a round could start. With no `model` it names
- * none, and runs on whatever Copilot falls back to, as the round would. It runs
- * in that temporary directory rather than the repository, so no project file
- * reaches Copilot, and the directory is removed afterwards. It signs in from the
+ * wherever a round could start. It runs in that temporary directory rather
+ * than the repository, so no project file reaches Copilot, and the directory is
+ * removed afterwards. It signs in from the
  * token file a round would use, and the line names that source.
  */
-function copilotSignIn(line: string, model: string | undefined, config: Config, context: DoctorContext): Row {
+function copilotSignIn(line: string, model: string, config: Config, context: DoctorContext): Row {
   const source = tokenSource(config.copilotTokenFile, context.environment);
   const signedIn = source.source === "login" ? undefined : copilotToken(source.file);
   if (signedIn !== undefined && "problem" in signedIn) return { level: "failed", line: `${line}. Its sign-in could not be checked: ${signedIn.problem}` };
@@ -640,19 +640,19 @@ function copilotSignIn(line: string, model: string | undefined, config: Config, 
     const environment = {
       ...context.environment,
       ...absolutePath(context),
-      // The model goes on --model or nowhere. A whitespace COPILOT_MODEL names no model to squiz, and must name none to Copilot.
+      // The model goes on --model, and none of the user's reaches the prompt, as none reaches a round.
       ...variablesOf(github, { COPILOT_HOME: home, COPILOT_ALLOW_ALL: "", COPILOT_MODEL: "" }),
       ...(signedIn === undefined ? {} : { COPILOT_GITHUB_TOKEN: signedIn.token }),
     };
     const asked = probe(
       "copilot",
-      ["-p", "Reply with the single word OK.", ...(model === undefined ? [] : ["--model", model]), "--no-ask-user"],
+      ["-p", "Reply with the single word OK.", "--model", model, "--no-ask-user"],
       { ...context, environment, directory: scratch, boundMs: context.signInBoundMs },
       withIndentedDetail,
     );
     const unused = source.source === "login" ? source.problem : undefined;
     if (asked.outcome === "answered") {
-      const signed = `${line}. Signed in with ${from}; the check spent one request on ${model ?? "the model Copilot falls back to"}`;
+      const signed = `${line}. Signed in with ${from}; the check spent one request on ${model}`;
       return unused === undefined ? { level: "present", line: signed } : { level: "warning", line: `${signed}: warning: ${unused}` };
     }
     const reason = asked.outcome === "absent" ? "copilot vanished from PATH" : asked.reason;

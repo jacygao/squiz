@@ -55,8 +55,9 @@ export type Invocation = {
    */
   readonly thinking: Thinking;
   /**
-   * The model the project configured, in the CLI's own spelling. `null` leaves
-   * the CLI on its own default, with the command line it has without one.
+   * The model the project configured, in the CLI's own spelling. `null` runs
+   * the adapter's `defaultModel`, or where it has none, leaves the CLI on its
+   * own default, with the command line it has without one.
    */
   readonly model: string | null;
   /**
@@ -343,6 +344,8 @@ export type Adapter = {
    * round's own, which would otherwise name the model as a cause.
    */
   readonly diagnose?: (said: string) => string | undefined;
+  /** The model a round runs on where the project configured none. The user's own is then never read. */
+  readonly defaultModel?: string;
   /** The user's default model, read from `environment`'s home and variables. It reads and never writes. */
   readonly userModel?: (environment: NodeJS.ProcessEnv) => UserModel;
   /** The level a round asked for `asked.thinking` runs at. It makes no model request and never throws. */

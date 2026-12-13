@@ -1,7 +1,7 @@
 ---
 settles: "§ 5: the command line and environment that keep a tree under review from configuring a Copilot reviewer"
 issue: 458
-recorded: 2026-10-06
+recorded: 2026-12-13
 versions: { copilot: 1.0.91, models: "gpt-5-mini, gpt-6-astra", macos: 26.6.2 }
 recheck-when: Copilot CLI upgrades past 1.0.91, or changes how folder trust is decided or what it gates
 ---
@@ -38,11 +38,10 @@ recheck-when: Copilot CLI upgrades past 1.0.91, or changes how folder trust is d
   the model called one. With `skill` outside the grant the tool is disabled.
 - **Pass `--disable-builtin-mcps`**, so the GitHub MCP server is not started for
   a reviewer that has no GitHub access of its own.
-- **Drop the user's own Copilot configuration from a review, except the default
-  model.** A round-owned `COPILOT_HOME` drops the user's hooks, MCP servers,
+- **Drop the user's own Copilot configuration from a review, their model
+  included.** A round-owned `COPILOT_HOME` drops the user's hooks, MCP servers,
   skills and `effortLevel`. The round sets the model and reasoning effort on the
-  command line, taking the user's default model from their own `settings.json`
-  where the project configures none (§ 5 The Copilot adapter).
+  command line: the configured model, or else squiz's default.
 
 ## Needs your input
 
