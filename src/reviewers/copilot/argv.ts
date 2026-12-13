@@ -4,8 +4,9 @@
  * The line is one `sh -c` script, the same in a pane and with no terminal. The
  * shell reads the prompt from its file, so no newline of it reaches a Herdr
  * pane's line, and appends Copilot's usage to the report file once Copilot has
- * exited 0, because Copilot reports its usage only into a file of its own. The
- * MCP configuration is the script's `$0`, so its quotes are never the script's.
+ * exited by itself, because Copilot reports its usage only into a file of its
+ * own. The MCP configuration is the script's `$0`, so its quotes are never the
+ * script's.
  *
  * The model always goes on `--model`, which refuses a model Copilot does not
  * offer before any request. `COPILOT_MODEL` alone, set to such a model, runs the
@@ -85,9 +86,11 @@ export function argv(invocation: Invocation): CommandLine {
     ...(invocation.copilotTokenFile === undefined
       ? []
       : [`COPILOT_GITHUB_TOKEN=$(tr -d ' \\t\\r\\n' < ${quoted(invocation.copilotTokenFile)}) && export COPILOT_GITHUB_TOKEN &&`]),
+    // A usage file an earlier attempt of the round left would be read as this run's.
+    `rm -f ${usage}`,
     // The `.` keeps the prompt's trailing newlines, which `$(…)` would drop, and
     // `cat` failing leaves Copilot unstarted rather than run with no prompt.
-    `prompt=$(cat ${prompt} && printf .)`,
+    `&& prompt=$(cat ${prompt} && printf .)`,
     `&& { copilot -p "\${prompt%.}"`,
     `--agent ${AGENT_NAME}`,
     "--no-ask-user --allow-all-tools",
@@ -108,12 +111,13 @@ export function argv(invocation: Invocation): CommandLine {
     `--reasoning-effort ${effortOf(invocation.thinking)}`,
     `--usage-output-file ${usage}`,
     // Copilot's stderr is kept in a file as well as said, because a round in a
-    // pane reads nothing of the pane. The script exits with a failed Copilot's status.
-    `2> ${err}; status=$?; cat ${err} >&2; [ "$status" -eq 0 ] || exit "$status"; }`,
-    // An assignment fails where its substitution does, so a missing usage file
-    // appends nothing. The file is indented JSON, and the report file takes one line.
-    `&& usage=$(tr -d '\\n' < ${usage})`,
-    `&& printf '{"type":"usage","usage":%s}\\n' "$usage" >> ${quoted(reports)}`,
+    // pane reads nothing of the pane. The script exits with Copilot's status.
+    `2> ${err}; status=$?; cat ${err} >&2;`,
+    // Copilot writes the whole run's usage as it exits, whatever its status: it
+    // can exit non-zero after the reviewer finished. The file is indented JSON,
+    // and the report file takes one line.
+    `[ -f ${usage} ] && usage=$(tr -d '\\n' < ${usage})`,
+    `&& printf '{"type":"usage","usage":%s}\\n' "$usage" >> ${quoted(reports)}; exit "$status"; }`,
   ].join(" ");
   return {
     command: "sh",

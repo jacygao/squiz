@@ -1,11 +1,12 @@
 /**
  * One run of Copilot, read out of the report file: what the reviewer reported
  * through the reporting server, and the one usage line the shell appends once
- * Copilot has exited 0.
+ * Copilot has exited by itself.
  *
  * Copilot reports no usage while the run goes on, so the cost arrives once, at
  * the end, or not at all. It is Copilot's own total and never a floor. A run
- * stopped from outside leaves no usage line, and so does one that failed.
+ * stopped from outside leaves no usage line, and so does one that wrote no
+ * usage file.
  *
  * **What the run was is read from the finish and the usage line:**
  *

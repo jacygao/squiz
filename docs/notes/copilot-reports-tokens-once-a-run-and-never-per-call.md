@@ -1,8 +1,8 @@
 ---
 settles: "§ 5 The Copilot adapter: what a Copilot round records as its cost; § 8 The review budget: what a Copilot round counts against the token bound"
 issue: [458, 599]
-recorded: 2026-10-06
-versions: { copilot: "1.0.91, 1.0.92", models: "gpt-5-mini, claude-haiku-4.5, gpt-6-astra", macos: 26.6.2 }
+recorded: 2026-12-13
+versions: { copilot: "1.0.91, 1.0.92, 1.0.116", models: "gpt-5-mini, claude-haiku-4.5, gpt-6-astra", macos: 26.6.2 }
 recheck-when: Copilot CLI upgrades past 1.0.92, its JSON stream gains a per-call usage event, or it changes what `--usage-output-file` writes
 ---
 
@@ -24,11 +24,11 @@ recheck-when: Copilot CLI upgrades past 1.0.92, its JSON stream gains a per-call
   `model.call_finished`, `assistant.message` and `assistant.turn_end` carry no
   usage, so nothing reports a call as it happens. Only the file holds the run's
   tokens by kind and by model.
-- **Take a cost only from an attempt where Copilot exited 0 by itself, and
-  never as a floor.** The reviewer's shell line appends the usage to the report
-  file after Copilot exits 0, so an attempt stopped from outside, or one where
-  Copilot exited nonzero, adds no cost and names no model. After `SIGKILL`
-  there is no usage file at all.
+- **Take a cost only from an attempt where Copilot exited by itself, whatever
+  its status, and never as a floor.** The reviewer's shell line appends the
+  usage to the report file once Copilot exits, so an attempt stopped from
+  outside adds no cost and names no model. After `SIGKILL` there is no usage
+  file at all.
 - **Keep what a round's attempts reported, whatever the round's outcome.** An
   attempt that exited 0 without finishing the review still reports its usage,
   and a round whose retry fails or runs out of time keeps the first attempt's

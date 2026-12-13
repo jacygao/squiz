@@ -995,7 +995,8 @@ the round runs on whatever Copilot falls back to.
 reaches only Copilot's own host and its model's.
 
 **A Copilot round's cost comes from its usage line**, and only where Copilot
-exited 0 by itself with token counts. It is never a floor:
+exited by itself, whatever its exit status, with token counts. It is never a
+floor:
 
 | Figure | Read as |
 |---|---|
