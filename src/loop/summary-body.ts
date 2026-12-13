@@ -275,9 +275,10 @@ function oneLine(text: string): string {
  * they were posted, which runs `high` severity first, then the threads kept open
  * with no reason on them, then the threads closed with no reply on them, round
  * by round, then the rulings that could not be applied. The rounds
- * the time bound cut short follow them, and the bound that closed the episode
- * comes last: the findings and the threads are each about one defect, the cuts
- * are about the rounds, and the bound is about the episode.
+ * the time bound cut short follow them, then the rounds the reviewer ran on the
+ * coding agent's own model, and the bound that closed the episode comes last:
+ * the findings and the threads are each about one defect, the cuts and the
+ * models are about the rounds, and the bound is about the episode.
  */
 function notes(episode: ClosedEpisode): readonly string[] {
   const lines = [
