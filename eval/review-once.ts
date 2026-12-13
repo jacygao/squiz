@@ -34,6 +34,7 @@ import type { Reviewer } from "../src/config/config.ts";
 import { adapterFor } from "../src/reviewers/adapters.ts";
 import { deadlineIn } from "../src/reviewers/deadline.ts";
 import { gitDiff } from "../src/reviewers/git-tools.ts";
+import { instructionsOf } from "../src/reviewers/instructions.ts";
 import { composePrompt } from "../src/reviewers/prompt.ts";
 import { runRound } from "../src/reviewers/round.ts";
 import { addSnapshot, removeSnapshot } from "../src/worktree/snapshot.ts";
@@ -144,6 +145,7 @@ const round = await runRound(
   {
     directory: tree,
     charterFile,
+    instructions: instructionsOf(tree),
     prompt,
     sessionDirectory: join(own, "session"),
     promptFile: join(own, "prompt.md"),

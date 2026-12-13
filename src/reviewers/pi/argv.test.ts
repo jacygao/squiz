@@ -16,6 +16,7 @@ import { GRANT_VARIABLE, grantIn } from "./refusals.ts";
 const invocation: Invocation = {
   directory: "/tmp/squiz/worktree",
   charterFile: "/tmp/squiz/plugin/charter.md",
+  instructions: "",
   prompt: "Review pull request 142.",
   sessionDirectory: ".squiz/agent-7/session",
   promptFile: "/tmp/squiz/worktree/.squiz/7/rounds/1/prompt.md",
@@ -80,6 +81,7 @@ test("the command line is the one the specification gives", () => {
       ".squiz/agent-7/session",
       "--no-approve",
       "--no-extensions",
+      "--no-context-files",
       "--extension",
       extensionFile,
       "--tools",

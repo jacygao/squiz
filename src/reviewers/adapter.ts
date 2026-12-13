@@ -22,6 +22,11 @@ export type Invocation = {
   readonly directory: string;
   /** The charter file, whose contents the CLI appends to its system prompt. */
   readonly charterFile: string;
+  /**
+   * The project's instruction files, read from the snapshot, which the CLI is
+   * handed after the charter. Empty where the snapshot holds neither.
+   */
+  readonly instructions: string;
   /** The task prompt, carrying the pull request and the threads already on it. */
   readonly prompt: string;
   /**

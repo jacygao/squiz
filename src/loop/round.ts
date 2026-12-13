@@ -47,6 +47,7 @@ import {
 } from "../reviewers/adapter.ts";
 import { deadlineIn, type Deadline } from "../reviewers/deadline.ts";
 import { changedFiles, changeDiff, gitDiff } from "../reviewers/git-tools.ts";
+import { instructionsOf } from "../reviewers/instructions.ts";
 import { composePrompt } from "../reviewers/prompt.ts";
 import { runRound as runReview, type Round as Review, type Sessions } from "../reviewers/round.ts";
 import { tokenSource } from "../sessions/copilot-settings.ts";
@@ -609,6 +610,7 @@ async function reviewOn(
     {
       directory: tree,
       charterFile: setup.charterFile,
+      instructions: instructionsOf(tree),
       prompt: composePrompt({ change, changes: read.listing, threads: handedOver }),
       sessionDirectory,
       promptFile: join(ownDirectory, "prompt.md"),

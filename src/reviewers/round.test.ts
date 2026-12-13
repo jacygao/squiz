@@ -1587,6 +1587,7 @@ function at(tree: string): Invocation {
   return {
     directory: tree,
     charterFile: join(tree, "charter.md"),
+    instructions: "",
     prompt: "Review pull request 142.",
     sessionDirectory: ".squiz/agent-1/session",
     promptFile: ".squiz/1/rounds/1/prompt.md",

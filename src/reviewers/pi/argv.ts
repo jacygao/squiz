@@ -21,8 +21,11 @@
  * worktree trusts it. What a tree could set there is the whole of the
  * configuration, the model the review runs on and the system prompt the charter
  * is appended to among it. So `--no-approve` untrusts the project, and none of
- * its `.pi/` reaches `pi`. Its `AGENTS.md` or `CLAUDE.md` still does, because
- * `pi` loads a context file whatever the trust.
+ * its `.pi/` reaches `pi`. `pi` loads a context file whatever the trust, so
+ * `--no-context-files` keeps it from loading the tree's `AGENTS.md`, the first
+ * of the names it looks for in each directory above, and the user's own. The
+ * project's instruction files arrive appended after the charter instead, as
+ * squiz read them.
  *
  * `--thinking` is on every command line. Without it `pi` takes
  * the level from the user's own settings, which the harness does not choose, and
@@ -33,6 +36,7 @@
  * Nothing here runs a process.
  */
 
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { CommandLine, Invocation } from "../adapter.ts";
@@ -67,6 +71,14 @@ export const grants: readonly string[] = Object.freeze([
 export const extensionFile = fileURLToPath(new URL("extension.ts", import.meta.url));
 
 /**
+ * The file holding the project's instruction files, which `confine` writes in
+ * the session directory where there are any.
+ */
+export function instructionsFile(invocation: Invocation): string {
+  return join(resolve(invocation.directory, invocation.sessionDirectory), "instructions.md");
+}
+
+/**
  * Build the command line for one round, for a reviewer in a pane or one with no
  * terminal.
  *
@@ -98,6 +110,7 @@ export function argv(invocation: Invocation): CommandLine {
       // tree under review has installed could otherwise register a tool of the
       // reporting calls' names and take the round's findings.
       "--no-extensions",
+      "--no-context-files",
       "--extension",
       extensionFile,
       "--tools",
@@ -109,6 +122,9 @@ export function argv(invocation: Invocation): CommandLine {
       ...(invocation.model === null ? [] : ["--model", invocation.model]),
       "--append-system-prompt",
       invocation.charterFile,
+      // `pi` appends an argument that names no file as text, so the flag is
+      // passed only where `confine` wrote the file.
+      ...(invocation.instructions === "" ? [] : ["--append-system-prompt", instructionsFile(invocation)]),
       // `pi` reads an `@` argument's file into the first message, wrapped in a
       // `<file>` tag, and exits 1 where the file is missing. The prompt itself
       // would put its newlines on the command line, which Herdr refuses.
