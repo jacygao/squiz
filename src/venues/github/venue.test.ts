@@ -802,6 +802,23 @@ test("closingIssues ends a paragraph at a comment block, so an underlined headin
   });
 });
 
+test("closingIssues keeps a comment in an indented code block, and strips one from lines indented under a paragraph or a list item", async () => {
+  await withRepository(async (worktree) => {
+    const code = "## Acceptance criteria\n\nThe generated HTML must be exactly:\n\n    <!-- keep -->\n\n- [ ] Preserve all input.";
+    const continued = "## Acceptance criteria\n\nIt works\n    everywhere. <!-- note -->\n\n- [ ] One.\n\n    Still one. <!-- note -->\n- [ ] Two.";
+    await withFakeGh([pullRequestRow(), closing([issue(1, code), issue(2, continued)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, {
+        outcome: "read",
+        issues: [
+          { reference: "#1", title: "Issue 1", criteria: "The generated HTML must be exactly:\n\n    <!-- keep -->\n\n- [ ] Preserve all input." },
+          { reference: "#2", title: "Issue 2", criteria: "It works\n    everywhere.\n\n- [ ] One.\n\n    Still one.\n- [ ] Two." },
+        ],
+      });
+    });
+  });
+});
+
 test("closingIssues does not close a fence on a line that opens one with an info string", async () => {
   await withRepository(async (worktree) => {
     const body = "## Example\n\n~~~\n~~~markdown\n## Acceptance criteria\n- [ ] Example only.\n~~~\n\n## Acceptance criteria\n\n- [ ] The real one.";

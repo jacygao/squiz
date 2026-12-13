@@ -123,7 +123,7 @@ function acceptanceCriteria(body: string): string | null {
 }
 
 /**
- * `lines` with each HTML comment outside a fenced block taken out.
+ * `lines` with each HTML comment outside a code block taken out.
  *
  * - A comment block runs from a line that opens with `<!--` to the line holding
  *   `-->`. It leaves `null` in its place, which ends the paragraph above it as a
@@ -132,10 +132,16 @@ function acceptanceCriteria(body: string): string | null {
  *   or at a line that starts another block, and may cross that block's lines.
  *   A code span is matched first, so a comment inside one stays as written, and
  *   a `<!--` that nothing in its block closes is text.
+ * - A code block, fenced or indented, is carried as written. A line is in an
+ *   indented one when no paragraph runs on to it and it starts four columns
+ *   past the text of the list item it sits under, or past the margin outside a
+ *   list.
  */
 function withoutComments(lines: readonly string[]): readonly (string | null)[] {
   const kept: (string | null)[] = [];
   let block: string[] = [];
+  // The column the text of the list item being read starts at, or null outside a list.
+  let listMargin: number | null = null;
   const endBlock = (): void => {
     if (block.length === 0) return;
     const text = block.join("\n").replaceAll(INLINE, (match) => (match.startsWith("`") ? match : ""));
@@ -145,6 +151,13 @@ function withoutComments(lines: readonly string[]): readonly (string | null)[] {
   };
   for (let at = 0; at < lines.length; at++) {
     const line = lines[at] ?? "";
+    const item = LIST_ITEM.exec(line);
+    if (item !== null) listMargin = width(item[0]);
+    else if (/^\S/u.test(line) && (block.length === 0 || ENDS_PARAGRAPH.test(line))) listMargin = null;
+    if (block.length === 0 && line.trim() !== "" && width(/^\s*/u.exec(line)?.[0] ?? "") >= (listMargin ?? 0) + 4) {
+      kept.push(line);
+      continue;
+    }
     const fence = opensFence(line);
     if (fence !== null) {
       endBlock();
@@ -172,7 +185,7 @@ function withoutComments(lines: readonly string[]): readonly (string | null)[] {
       kept.push(line);
       continue;
     }
-    if (LIST_ITEM.test(line)) endBlock();
+    if (item !== null) endBlock();
     block.push(line);
     // A heading or a rule is a block of one line.
     if (atxHeading(line) !== null || RULE.test(line)) endBlock();
@@ -183,7 +196,16 @@ function withoutComments(lines: readonly string[]): readonly (string | null)[] {
 
 // A code span, opened and closed by runs of backticks of one length, or a comment with the spaces before it.
 const INLINE = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|[ \t]*<!--[\s\S]*?-->/gu;
-const LIST_ITEM = /^\s{0,3}([-*+]|\d{1,9}[.)])(\s|$)/u;
+const LIST_ITEM = /^\s{0,3}([-*+]|\d{1,9}[.)])(\s{1,4}|$)/u;
+// A line that ends the paragraph above it at the margin, and with it the list that paragraph sits in.
+const ENDS_PARAGRAPH = /^(#{1,6}(\s|$)|`{3,}|~{3,}|<!--|(=+|-+)\s*$)/u;
+
+/** The columns `indent` spans, with a tab running to the next multiple of four. */
+function width(indent: string): number {
+  let columns = 0;
+  for (const character of indent) columns = character === "\t" ? columns + 4 - (columns % 4) : columns + 1;
+  return columns;
+}
 const RULE = /^\s{0,3}(=+|-+)\s*$/u;
 
 type Heading = { readonly depth: number; readonly text: string; readonly underlined: boolean };
