@@ -20,7 +20,7 @@ import type { Deadline } from "../reviewers/deadline.ts";
 import type { Change, Posting, ReviewThread, Venue } from "../venues/venue.ts";
 import { renderSummary, unappliedNotes } from "./summary-body.ts";
 import { classifyAtClose } from "./classify.ts";
-import type { RoundRecord } from "./episode-state.ts";
+import type { RoundRecord, Rulings } from "./episode-state.ts";
 import type { PostedFindings } from "./post-findings.ts";
 import type { ClosingReason } from "./round-decision.ts";
 import type { LeftNotReviewed } from "./round-end.ts";
@@ -55,6 +55,12 @@ export type EpisodeClose = {
   readonly handedOver: readonly ReviewThread[];
   /** What the reviewer ruled on each of those threads. */
   readonly verdicts: AppliedVerdicts;
+  /**
+   * The `fixed` or `withdrawn` ruling each thread was last closed under, as the
+   * episode's state records it, which counts a thread the venue would not
+   * re-open. Absent is none.
+   */
+  readonly closedUnder?: Rulings;
   /** What became of every finding this round raised. */
   readonly findings: PostedFindings;
   /**

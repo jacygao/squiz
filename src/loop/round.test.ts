@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { defaultConfig, type Config } from "../config/config.ts";
-import { renderComment } from "../findings/comment.ts";
+import { renderComment, renderReply } from "../findings/comment.ts";
 import type { Finding } from "../findings/finding.ts";
 import { endsOnFor, failureLinesOf } from "../host/host.ts";
 import { takeHostLock, type HostLock } from "../host/lock.ts";
@@ -880,6 +880,8 @@ type Listed = {
    * reviewer's own finding by default.
    */
   readonly opening?: string;
+  /** True where the coding agent replied on it, which makes an open thread disputed. */
+  readonly replied?: true;
 };
 
 /**
@@ -917,6 +919,17 @@ function listed(threads: readonly Listed[]): string {
                     body: thread.opening ?? renderComment(finding("The name says nothing.")),
                     createdAt: "2026-09-06T07:13:05Z",
                   },
+                  ...(thread.replied === true
+                    ? [
+                        {
+                          id: `PRRC_reply_on_${thread.id}`,
+                          databaseId: 52,
+                          author: { login: "squiz" },
+                          body: renderReply("The name is the one the design uses."),
+                          createdAt: "2026-09-06T07:20:05Z",
+                        },
+                      ]
+                    : []),
                 ],
               },
             })),
@@ -3455,6 +3468,114 @@ test("a failed round names each ruling it could not apply in its failure comment
     stderr,
     /\nsquiz: the reviewer ruled thread PRRT_invented withdrawn, and the ruling was not applied: no thread with that id was handed to the reviewer\n/u,
   );
+});
+
+test("#650: a thread GitHub would not resolve is counted open, and needs a person, as the round's exit status counts it", async () => {
+  const ran = await runInFixture({
+    config: { rounds: 2 },
+    rounds: [EARLIER_ROUND],
+    answers: {
+      prlist: PR_LIST,
+      threads: listed([
+        { id: "PRRT_mended", isResolved: false, opening: renderComment(finding("The cap is never read")) },
+        { id: "PRRT_argued", isResolved: false, opening: renderComment(finding("The key ignores the locale")), replied: true },
+      ]),
+      reply: REPLIED,
+      resolve: MUTATION_REFUSED,
+      summary: SUMMARY_POSTED,
+    },
+    reviewer: reviews({
+      verdicts: [
+        { thread: "PRRT_mended", verdict: "fixed" },
+        { thread: "PRRT_argued", verdict: "withdrawn", reason: "The locale is fixed upstream." },
+      ],
+    }),
+  });
+
+  assert.ok(ran.conclusion.outcome === "close", `the round did not close: ${JSON.stringify(ran.conclusion)}`);
+  assert.equal(ran.conclusion.because, "round-cap", "both threads are still open on the pull request, so the cap closed the review with them open");
+  const summary = summaryBody(ran);
+  assert.match(summary, /\nFixed 0 · Withdrawn 0 · Open 1 · Disputed 1\n/u);
+  assert.match(
+    summary,
+    /\*\*Needs a person\*\*\n\n- `src\/ui\/card\.ts:88` — The cap is never read \(open\)\n- `src\/ui\/card\.ts:88` — The key ignores the locale \(disputed\)\n\n/u,
+  );
+  assert.match(
+    summary,
+    /\n- `src\/ui\/card\.ts:88` — The cap is never read \(ruled fixed, and the thread could not be resolved\)\n- `src\/ui\/card\.ts:88` — The key ignores the locale \(ruled withdrawn, and the thread could not be resolved\)\n- The episode ended at its round cap/u,
+  );
+});
+
+test("#650: a thread GitHub would not re-open is counted by the ruling that closed it, and the review closes with nothing needing a person", async () => {
+  const ran = await runInFixture({
+    config: { rounds: 3 },
+    stateSource: JSON.stringify({
+      rounds: [EARLIER_ROUND],
+      spentOutsideRounds: unspent,
+      rulings: { PRRT_mended: "fixed", PRRT_argued: "withdrawn", PRRT_passed: "fixed" },
+    }),
+    answers: {
+      prlist: PR_LIST,
+      threads: listed([
+        { id: "PRRT_mended", isResolved: true, opening: renderComment(finding("The cap is never read")) },
+        { id: "PRRT_argued", isResolved: true, opening: renderComment(finding("The key ignores the locale")), replied: true },
+        { id: "PRRT_passed", isResolved: true, opening: renderComment(finding("The cache is never cleared")) },
+      ]),
+      unresolve: MUTATION_REFUSED,
+      reply: REPLIED,
+      summary: SUMMARY_POSTED,
+    },
+    reviewer: reviews({
+      verdicts: [
+        { thread: "PRRT_mended", verdict: "open", reason: "Still never read." },
+        { thread: "PRRT_argued", verdict: "open", reason: "The locale still leaks." },
+      ],
+    }),
+  });
+
+  assert.ok(ran.conclusion.outcome === "close", `the round did not close: ${JSON.stringify(ran.conclusion)}`);
+  assert.equal(ran.conclusion.because, "nothing-open", "every thread is still resolved on the pull request, so the review closed with nothing open");
+  const summary = summaryBody(ran);
+  assert.match(summary, /\nFixed 2 · Withdrawn 1 · Open 0 · Disputed 0\n/u);
+  assert.match(summary, /\*\*Needs a person\*\*\n\nNothing needs a person\.\n\n/u);
+  assert.match(
+    summary,
+    /\n- `src\/ui\/card\.ts:88` — The cap is never read \(ruled open, and the thread could not be re-opened\)\n- `src\/ui\/card\.ts:88` — The key ignores the locale \(ruled open, and the thread could not be re-opened\)\n- `src\/ui\/card\.ts:88` — The cache is never cleared \(given no ruling, which keeps it open, and the thread could not be re-opened\)$/u,
+  );
+});
+
+test("#650: a re-open GitHub refused in an earlier round leaves the thread counted by the ruling that closed it at a failed close", async () => {
+  const refused = await runInFixture({
+    config: { rounds: 3 },
+    stateSource: JSON.stringify({ rounds: [EARLIER_ROUND], spentOutsideRounds: unspent, rulings: { PRRT_argued: "withdrawn" } }),
+    answers: {
+      ...POSTING,
+      threads: listed([{ id: "PRRT_argued", isResolved: true }]),
+      unresolve: MUTATION_REFUSED,
+      reply: REPLIED,
+    },
+    reviewer: reviews({
+      findings: [finding("The flag is never read")],
+      verdicts: [{ thread: "PRRT_argued", verdict: "open", reason: "The argument does not hold." }],
+    }),
+  });
+  assert.ok(refused.conclusion.outcome === "block", `concluded ${JSON.stringify(refused.conclusion)}`);
+
+  const closed = await runInFixture({
+    config: { timeout: 1, rounds: 3 },
+    stateSource: refused.stateSource ?? "",
+    answers: {
+      ...FAILING,
+      threads: listed([
+        { id: "PRRT_argued", isResolved: true },
+        { id: "PRRT_new", isResolved: false },
+      ]),
+    },
+    reviewer: hangs(ANSWER_COST),
+  });
+
+  assert.ok(closed.conclusion.outcome === "failed" && closed.conclusion.closed !== undefined, `concluded ${JSON.stringify(closed.conclusion)}`);
+  assert.match(summaryBody(closed), /\nFixed 0 · Withdrawn 1 · Open 1 · Disputed 0\n/u);
 });
 
 /** The body of a reply the round posted inside a thread, read out of its GraphQL request. */
