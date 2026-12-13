@@ -1,6 +1,6 @@
 {
   "name": "squiz",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "A local review loop that lives on the pull request.",
   "license": "MIT",
   "private": true,
