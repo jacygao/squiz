@@ -492,12 +492,11 @@ function closedLater(waiting: Waiting, state: EpisodeState, own: StateRecord): S
   const closing = closingRecord(records);
   // A close with no closing record and no round under review has nothing more to wait for.
   if (closing === undefined) return closeUnrecorded(state) ? undefined : closed(waiting, state);
-  // A state whose round failed was reviewed by no round, so the close answers it with 3.
-  const reviewed = own.status === "reviewed";
+  // A state whose round failed was reviewed by no round, and is named as one the close left.
   const name = namedStates(null, records.slice(0, records.findIndex((held) => sameState(held, own)) + 1)).at(-1) ?? own.head.slice(0, 7);
-  const left = reviewed ? undefined : { state: name, closedAt: closedAtBound(waiting, state, closing.closedAt) };
+  const handed = { state: own.status === "reviewed" ? undefined : name, closedAt: closedAtBound(waiting, state, closing.closedAt) };
   // The closing round's result is not one the run's own state produced.
-  return compose((threads) => roundResult({ ...waiting, recorded: true }, state, closing, threads, left));
+  return compose((threads) => roundResult({ ...waiting, recorded: true }, state, closing, threads, handed));
 }
 
 /** Whether a close at a bound is written and the closing round's record is not yet: it is still posting its summary. */
@@ -654,12 +653,17 @@ function closingRecord(records: readonly StateRecord[]): Reviewed | undefined {
   );
 }
 
+/**
+ * The result `record`'s round reached. `handed` is the close as a run on another
+ * state is handed it, which exits 3 though nothing is open: `state` names the
+ * run's own state where no round reviewed it.
+ */
 function roundResult(
   waiting: Waiting,
   state: EpisodeState,
   record: Reviewed,
   threads: readonly ReviewThread[],
-  left?: { readonly state: string; readonly closedAt: ClosingBound },
+  handed?: { readonly state: string | undefined; readonly closedAt: ClosingBound },
 ): ReviewResult {
   const round = record.round.number;
   const unposted = record.unposted;
@@ -687,8 +691,7 @@ function roundResult(
     case 2:
       return { ...base, exit: 2, followUp: waiting.followUp };
     case 0:
-      // A close that left the run's own state unreviewed exits 3, though nothing is open.
-      if (left !== undefined) return { ...base, exit: 3, closedAt: left.closedAt, notReviewed: { state: left.state } };
+      if (handed !== undefined) return { ...base, exit: 3, closedAt: handed.closedAt, notReviewed: notReviewedAs(handed.state) };
       return { ...base, exit: 0 };
     case 3:
       return {
@@ -696,9 +699,13 @@ function roundResult(
         exit: 3,
         // A record written before records kept the bound: the cap where it is spent.
         closedAt: record.closedAt ?? (state.rounds.length >= waiting.cap ? "round cap" : "token bound"),
-        notReviewed: left === undefined ? undefined : { state: left.state },
+        notReviewed: notReviewedAs(handed?.state),
       };
   }
+}
+
+function notReviewedAs(state: string | undefined): { readonly state: string } | undefined {
+  return state === undefined ? undefined : { state };
 }
 
 /** The close of an episode already over, exiting as it did, with what the close recorded failing. */

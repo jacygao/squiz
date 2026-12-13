@@ -935,6 +935,25 @@ test("#940: a run on an earlier state whose round failed is handed a later round
   });
 });
 
+test("#940: a run on an earlier state that left threads open is handed a later round's close at the cap with nothing open, at exit 3", async () => {
+  await withWorktree(async (fixture) => {
+    const clean: StateRecord = { ...LATER, status: "reviewed", result: "exited", exitStatus: 0, openThreads: [], newFindings: 0, round: ran(3) };
+    const left: StateRecord = { ...LATER, activity: "PRRC_newer", status: "not reviewed", reason: "the episode closed at the round cap, after reviewing 8d21a4f" };
+    records(fixture, [LEFT_OPEN, clean, left], CLOSED_EPISODE);
+
+    const printed = await runReview(request(fixture, { triggered: decided(fixture, { outcome: "result" }) }));
+
+    assert.equal(printed.exit, 3, `exit 0 is the merge signal, and the close at the cap was not this state's review: ${printed.stdout}${printed.stderr}`);
+    assert.deepEqual(printed.stdout.split("\n").slice(1, 6), [
+      "Squiz already reviewed PR #41 at 8d21a4f: round 3 of 3, no new findings.",
+      "",
+      "The round cap is reached. The review is closed with nothing open, and its summary",
+      "is on the pull request. A person takes it from here, so do not run",
+      "`squiz review 41` again.",
+    ]);
+  });
+});
+
 test("#940: a run on an earlier state whose round failed is handed a later failed round's close, with its summary's problem", async () => {
   await withWorktree(async (fixture) => {
     const closing: StateRecord = { ...POSTING_CLOSE, ...LATER, round: ran(3), closed: { exitStatus: 3, openThreads: [OPEN_THREAD.id], closedAt: "round cap", problems: [REFUSED_SUMMARY] } };
