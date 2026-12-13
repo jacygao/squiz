@@ -282,7 +282,7 @@ async function reviewUnder(request: ReviewRequest, worktree: string, until: Dead
       if (again.outcome === "not reported") return notRun(again.reason);
       if (again.outcome !== "decided") {
         // A trigger the run's own deadline cut off is the deadline arriving, not a review that could not run.
-        return until.passed() ? print(stillReviewing(context, state.records ?? [])) : notRun(again.reason);
+        return until.passed() ? print(stillReviewing(context, state)) : notRun(again.reason);
       }
       triggered = again;
       context = { ...context, name: again.change.name, rerun: again.change.rerun, summaryAt: again.change.summaryAt, followUp: again.change.followUp };
@@ -310,7 +310,7 @@ async function reviewUnder(request: ReviewRequest, worktree: string, until: Dead
         problems: [`\`squiz status\` shows whether one takes it later, and ${relative(episode.worktree, join(episode.directory, "host.log"))} holds what the host wrote`],
       });
     }
-    if (until.passed()) return print(stillReviewing(context, state.records ?? []));
+    if (until.passed()) return print(stillReviewing(context, state));
     const pause = Math.min(pollMs, startUnknown === undefined ? until.remaining() : Math.min(startBy.remaining(), until.remaining()));
     await sleep(Math.max(1, pause));
   }
@@ -447,7 +447,7 @@ function settleRecord(waiting: Waiting, state: EpisodeState, record: StateRecord
     case "queued":
     case "reviewing":
       return undefined;
-    case "failed":
+    case "failed": {
       // A failed round that spent the last of the bounds closed the episode, which
       // a person takes from here, so its state is answered with the close.
       if (record.closed !== undefined) {
@@ -457,21 +457,69 @@ function settleRecord(waiting: Waiting, state: EpisodeState, record: StateRecord
         const closing: ClosedFirst = { ...record, closed: record.closed };
         return compose((threads) => closedUnreviewed(waiting, state.records ?? [], closing, threads));
       }
+      const later = closedLater(waiting, state, record);
+      if (later !== "open") return later;
       return {
         kind: "result",
         result: { outcome: "failed", key: waiting.key, name: waiting.name, rerun: waiting.rerun, summaryAt: waiting.summaryAt, reason: record.reason, items: record.lines ?? [] },
       };
+    }
     case "reviewed": {
-      // A state that left threads open, which a later failed round's close then
-      // ended, is handed that close: nothing reviews a push after the cap.
-      const ended = record.result === "exited" && record.exitStatus === 2 ? failedClose(state.records ?? []) : undefined;
-      if (ended !== undefined) return compose((threads) => closedUnreviewed(waiting, state.records ?? [], ended, threads));
+      const later = record.result === "exited" && record.exitStatus === 2 ? closedLater(waiting, state, record) : "open";
+      if (later !== "open") return later;
       if (record.result === "exited") return compose((threads) => roundResult(waiting, state, record, threads));
       return afterClean(waiting, state, record, hops);
     }
     case "not reviewed":
       return notReviewed(waiting, state, record, hops);
   }
+}
+
+/**
+ * The close a later round reached, for a state whose round left threads open or
+ * failed with rounds left. Nothing reviews a push after a close at a bound, so
+ * the state is answered with that close rather than its own result.
+ *
+ * `"open"` where the episode is open, or closed clean, which a new head
+ * reopens. `undefined` while the closing round's record is still to be
+ * written, so what its summary's posting came to reaches the run.
+ */
+function closedLater(waiting: Waiting, state: EpisodeState, own: StateRecord): Settled | "open" | undefined {
+  if (state.closeReported !== true || state.cleanClose !== undefined) return "open";
+  const records = state.records ?? [];
+  const failed = failedClose(records);
+  if (failed !== undefined) return compose((threads) => closedUnreviewed(waiting, records, failed, threads));
+  const closing = closingRecord(records);
+  // A close with no closing record and no round under review has nothing more to wait for.
+  if (closing === undefined) return closeUnrecorded(state) ? undefined : closed(waiting, state);
+  // A state whose round failed was reviewed by no round, and is named as one the close left.
+  const name = namedStates(null, records.slice(0, records.findIndex((held) => sameState(held, own)) + 1)).at(-1) ?? own.head.slice(0, 7);
+  const handed = { state: own.status === "reviewed" ? undefined : name, closedAt: closedAtBound(waiting, state, closing.closedAt) };
+  // The closing round's result is not one the run's own state produced.
+  return compose((threads) => roundResult({ ...waiting, recorded: true }, state, closing, threads, handed));
+}
+
+/** Whether a close at a bound is written and the closing round's record is not yet: it is still posting its summary. */
+function closeUnrecorded(state: EpisodeState): boolean {
+  const records = state.records ?? [];
+  return (
+    state.closeReported === true &&
+    state.cleanClose === undefined &&
+    closingRecord(records) === undefined &&
+    failedClose(records) === undefined &&
+    records.some((record) => record.status === "reviewing")
+  );
+}
+
+/**
+ * The bound a close was reached at, where the close did not record it: a
+ * closing round that left nothing open keeps none, and the states it left name it.
+ */
+function closedAtBound(context: Context, state: EpisodeState, recorded: ClosingBound | undefined): ClosingBound {
+  const stopped = (state.records ?? [])
+    .map((held) => (held.status === "not reviewed" ? STOPPED_BY_THE_CLOSE.exec(held.reason)?.[1] : undefined))
+    .find((found) => found !== undefined) as ClosingBound | undefined;
+  return recorded ?? stopped ?? (state.rounds.length >= context.cap ? "round cap" : "token bound");
 }
 
 /**
@@ -605,12 +653,17 @@ function closingRecord(records: readonly StateRecord[]): Reviewed | undefined {
   );
 }
 
+/**
+ * The result `record`'s round reached. `handed` is the close as a run on another
+ * state is handed it, which exits 3 though nothing is open: `state` names the
+ * run's own state where no round reviewed it.
+ */
 function roundResult(
   waiting: Waiting,
   state: EpisodeState,
   record: Reviewed,
   threads: readonly ReviewThread[],
-  left?: { readonly state: string; readonly closedAt: ClosingBound },
+  handed?: { readonly state: string | undefined; readonly closedAt: ClosingBound },
 ): ReviewResult {
   const round = record.round.number;
   const unposted = record.unposted;
@@ -638,8 +691,7 @@ function roundResult(
     case 2:
       return { ...base, exit: 2, followUp: waiting.followUp };
     case 0:
-      // A close that left the run's own state unreviewed exits 3, though nothing is open.
-      if (left !== undefined) return { ...base, exit: 3, closedAt: left.closedAt, notReviewed: { state: left.state } };
+      if (handed !== undefined) return { ...base, exit: 3, closedAt: handed.closedAt, notReviewed: notReviewedAs(handed.state) };
       return { ...base, exit: 0 };
     case 3:
       return {
@@ -647,9 +699,13 @@ function roundResult(
         exit: 3,
         // A record written before records kept the bound: the cap where it is spent.
         closedAt: record.closedAt ?? (state.rounds.length >= waiting.cap ? "round cap" : "token bound"),
-        notReviewed: left === undefined ? undefined : { state: left.state },
+        notReviewed: notReviewedAs(handed?.state),
       };
   }
+}
+
+function notReviewedAs(state: string | undefined): { readonly state: string } | undefined {
+  return state === undefined ? undefined : { state };
 }
 
 /** The close of an episode already over, exiting as it did, with what the close recorded failing. */
@@ -719,11 +775,7 @@ function unreviewedBy(
     return { state: name ?? own.head.slice(0, 7), reason };
   }
   const name = namedStates(null, [...records, context.own]).at(-1) ?? context.own.head.slice(0, 7);
-  // A closing round that left nothing open keeps no bound, and the states it left name it.
-  const stopped = records
-    .map((held) => (held.status === "not reviewed" ? STOPPED_BY_THE_CLOSE.exec(held.reason)?.[1] : undefined))
-    .find((found) => found !== undefined) as ClosingBound | undefined;
-  const bound = closing?.closedAt ?? first?.closed.closedAt ?? stopped ?? (state.rounds.length >= context.cap ? "round cap" : "token bound");
+  const bound = closedAtBound(context, state, closing?.closedAt ?? first?.closed.closedAt);
   const reason =
     closing === undefined
       ? `the episode closed at the ${bound} before a round took this state`
@@ -732,11 +784,15 @@ function unreviewedBy(
 }
 
 /** Exit 4, saying what the run's state is waiting on. */
-function stillReviewing(context: Context, records: readonly StateRecord[]): ReviewResult {
+function stillReviewing(context: Context, state: EpisodeState): ReviewResult {
+  const records = state.records ?? [];
   const record = recordFor(records, context.own);
   const commit = context.own.head.slice(0, 7);
   const about = { outcome: "reviewing" as const, key: context.key, name: context.name, rerun: context.rerun, summaryAt: context.summaryAt };
   if (closePosting(records, context)) return { ...about, wait: "posting", commit };
+  // A state that left threads open, or failed, waits on a later close for its posting alone.
+  const handedOn = (record?.status === "reviewed" && record.result === "exited") || record?.status === "failed";
+  if (handedOn && closeUnrecorded(state)) return { ...about, wait: "posting", commit };
   const underway = records.find((held) => held.status === "reviewing" && !sameState(held, context.own));
   if (record?.status === "queued" && underway !== undefined) {
     return { ...about, wait: "queued", commit, reviewing: underway.head.slice(0, 7) };
