@@ -310,8 +310,24 @@ test("a command given a workspace opens its tab there", async () => {
   );
 });
 
+test("#984: a workspace numbered past w9, such as wD, opens its tab there", async () => {
+  await withFakeHerdr(
+    {
+      "layout.apply": [layoutApplied("wD:p7", process.pid)],
+      "pane.process_info": [processInfo("wD:p7", process.pid, process.pid)],
+    },
+    ({ options, calls }) => {
+      const started = startInHerdrPane({ ...command, workspace: "wD" }, options);
+
+      assert.equal(started.outcome, "started", JSON.stringify(started));
+      assert.equal(calls()[0]?.params["workspace_id"], "wD");
+    },
+  );
+});
+
 test("a workspace that is not Herdr's shape is refused, and Herdr is never called with it", async () => {
-  for (const workspace of ["--focus", "", "w", "w1:p2", "W1", "w01", "w1 w2"]) {
+  // The last is one character longer than the longest id accepted.
+  for (const workspace of ["--focus", "", "w", "w1:p2", "W1", "w1 w2", "w-1", "wD\n", "w1234567890"]) {
     await withFakeHerdr({ "layout.apply": [layoutApplied("w1:p7")] }, ({ options, calls }) => {
       const started = startInHerdrPane({ ...command, workspace }, options);
 

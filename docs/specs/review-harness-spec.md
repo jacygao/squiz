@@ -732,9 +732,10 @@ the backend and that command, so every argument reaches it byte for byte, and no
 shell's startup files run.
 
 **The Herdr tab opens in the coding agent's workspace.** A trigger records the
-`HERDR_WORKSPACE_ID` in its environment where the value has the shape
-`w<number>`, such as `w2`. The tab opens in the focused workspace where none was
-recorded, or where Herdr answers `workspace_not_found` for it.
+`HERDR_WORKSPACE_ID` in its environment where the value is `w` followed by one
+to nine ASCII letters and digits, such as `w2` or `wD`. The tab opens in the
+focused workspace where none was recorded, or where Herdr answers
+`workspace_not_found` for it.
 
 **Where a pane cannot be opened, the round host falls through** to tmux or a
 detached child, and the round goes on. `squiz status` then shows the session as

@@ -270,12 +270,26 @@ test("the state is keyed by the newest reply on the reviewer's threads", async (
   });
 });
 
-test("a workspace id Herdr would not give is not recorded, so the record still reads", async () => {
+test("#984: a workspace numbered past w9, such as wD, is recorded", async () => {
   await withFixture((fixture) => {
-    decided(trigger(request(fixture, { environment: { HERDR_WORKSPACE_ID: "not a workspace" } })));
+    decided(trigger(request(fixture, { environment: { HERDR_WORKSPACE_ID: "wD" } })));
 
-    assert.deepEqual(records(fixture.episode), [{ head: HEAD, activity: null, status: "queued" }]);
+    assert.deepEqual(records(fixture.episode), [{ head: HEAD, activity: null, herdrWorkspace: "wD", status: "queued" }]);
   });
+});
+
+test("a workspace id Herdr would not give is not recorded, so the record still reads", async () => {
+  for (const workspace of ["not a workspace", "w1:p2", "--focus", "", "w1234567890"]) {
+    await withFixture((fixture) => {
+      decided(trigger(request(fixture, { environment: { HERDR_WORKSPACE_ID: workspace } })));
+
+      assert.deepEqual(
+        records(fixture.episode),
+        [{ head: HEAD, activity: null, status: "queued" }],
+        `${JSON.stringify(workspace)} was recorded`,
+      );
+    });
+  }
 });
 
 test("threads that could not be listed fail the trigger and queue nothing", async () => {
