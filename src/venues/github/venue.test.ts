@@ -755,6 +755,16 @@ test("closingIssues keeps a comment opener that is code, or that nothing closes"
   });
 });
 
+test("closingIssues keeps a comment inside a code span that a run of backticks delimits", async () => {
+  await withRepository(async (worktree) => {
+    const body = "## Acceptance criteria\n\n- [ ] Preserve ``<!-- keep --> ` `` verbatim.";
+    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] Preserve ``<!-- keep --> ` `` verbatim." }] });
+    });
+  });
+});
+
 // A rule under a list or after a blank line is a thematic break, and the section goes on past it.
 test("closingIssues reads past a rule that underlines no heading", async () => {
   await withRepository(async (worktree) => {

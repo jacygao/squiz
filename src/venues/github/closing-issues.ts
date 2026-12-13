@@ -147,8 +147,9 @@ function withoutComments(lines: readonly string[]): readonly string[] {
       inBlock = false;
       rest = line.slice(end + 3);
     }
-    // A code span is matched first, so a comment inside one stays as written.
-    const left = rest.replaceAll(/(`+)[^`]*?\1|<!--.*?-->/gu, (match) => (match.startsWith("<!--") ? "" : match));
+    // A code span, which opens and closes on runs of backticks of one length, is
+    // matched first, so a comment inside one stays as written.
+    const left = rest.replaceAll(/(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|<!--.*?-->/gu, (match) => (match.startsWith("<!--") ? "" : match));
     if (left.trim() === "" && left !== line) continue;
     fence = opensFence(left);
     kept.push(left === line ? line : left.trimEnd());
