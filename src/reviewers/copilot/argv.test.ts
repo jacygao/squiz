@@ -8,7 +8,7 @@ import { test, type TestContext } from "node:test";
 import type { Thinking } from "../../config/config.ts";
 import type { CommandLine, Invocation } from "../adapter.ts";
 import { REPORTS_VARIABLE } from "../report-file.ts";
-import { AGENT_NAME, argv, grants, serverFile, stderrFile } from "./argv.ts";
+import { AGENT_NAME, argv, DEFAULT_MODEL, grants, serverFile, stderrFile } from "./argv.ts";
 import { SNAPSHOT_VARIABLE } from "./server.ts";
 
 const invocation: Invocation = {
@@ -91,15 +91,13 @@ test("a run in a pane and a run with no terminal each reach no host for an updat
 
 // `--model` refuses a model Copilot does not offer, before any request.
 // `COPILOT_MODEL` set to one runs the round on some other model, and exits 0.
-test("a configured model is passed with --model, as the script's $1, in place of the user's default", () => {
+test("a configured model is passed with --model, as the script's $1, in place of squiz's default", () => {
   const unset = argv(invocation);
   const set = argv({ ...invocation, model: "gpt-5-mini" });
   assert.equal(set.args.length, 4, "the line is sh's -c, the script, the MCP configuration and the model");
   assert.equal(set.args[3], "gpt-5-mini");
-  assert.equal(
-    scriptOf(set),
-    scriptOf(unset).replace(' ${COPILOT_MODEL:+--model "$COPILOT_MODEL"} ', ' --model "$1" '),
-  );
+  assert.equal(unset.args[3], DEFAULT_MODEL);
+  assert.equal(scriptOf(set), scriptOf(unset));
   assert.deepEqual(set.args.slice(2, 3), unset.args.slice(2, 3));
   assert.deepEqual(set.environment, unset.environment);
 });
@@ -114,9 +112,9 @@ test("the reading tools reach the snapshot and nothing else", () => {
   }
 });
 
-test("the line is sh's -c, the script and the MCP configuration", () => {
+test("the line is sh's -c, the script, the MCP configuration and the model", () => {
   for (const terminal of ["pane", "none"] as const) {
-    assert.equal(argv({ ...invocation, terminal }).args.length, 3);
+    assert.equal(argv({ ...invocation, terminal }).args.length, 4);
   }
 });
 
@@ -340,12 +338,11 @@ test("a configured model reaches Copilot as one argument after --model, unread b
   assert.equal(after(ran.args, "--additional-mcp-config"), line.args[2]);
 });
 
-test("with no model configured, the user's default in COPILOT_MODEL reaches Copilot on --model, unread by the shell (#599)", (t) => {
+test("#929: with no model configured, Copilot is passed squiz's default on --model, whatever COPILOT_MODEL its environment carries", (t) => {
   const { tree, bin } = standInTree(t);
-  const model = "gpt-6-astra $(id) `uname`; exit 3 'x\"";
   const line = lineIn(tree);
   writeFileSync(join(tree, ".squiz/7/rounds/1/prompt.md"), AWKWARD_PROMPT);
-  const runWith = (variable: string | undefined): Ran => {
+  for (const variable of [undefined, "", "claude-sonnet-5"]) {
     const environment = environmentFor(bin, tree, "0");
     delete environment["COPILOT_MODEL"];
     const result = spawnSync(line.command, line.args, {
@@ -354,18 +351,9 @@ test("with no model configured, the user's default in COPILOT_MODEL reaches Copi
       stdio: "ignore",
       timeout: 10_000,
     });
-    return ranIn(tree, result.status);
-  };
-
-  const set = runWith(model);
-  assert.equal(set.status, 0);
-  assert.equal(after(set.args, "--model"), model, "a default Copilot does not offer would run the round on another model");
-  assert.equal(set.args?.[1], AWKWARD_PROMPT);
-
-  for (const variable of [undefined, ""]) {
-    const unset = runWith(variable);
-    assert.equal(unset.status, 0);
-    assert.ok(!(unset.args ?? []).includes("--model"), `COPILOT_MODEL ${variable === undefined ? "unset" : "empty"} put --model on the line`);
+    const ran = ranIn(tree, result.status);
+    assert.equal(ran.status, 0);
+    assert.equal(after(ran.args, "--model"), DEFAULT_MODEL, `with COPILOT_MODEL ${JSON.stringify(variable)}, the round ran on a model squiz did not name`);
   }
 });
 

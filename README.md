@@ -99,7 +99,7 @@ its own:
 | `timeout` | 900 | Seconds one round's reviewer may run, 60 to 3,600 |
 | `tokens` | 10,000,000 | Tokens one round may spend, 100,000 to 10,000,000 |
 | `thinking` | `medium` | How hard the reviewer thinks: `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
-| `model` | none | The model the reviewer runs on, in its CLI's spelling: `openai/gpt-5-mini` for `pi`, `gpt-5-mini` for Copilot. Up to 200 letters, digits and `.` `_` `:` `/` `@` `+` `-`, starting with a letter, a digit or `@`. None runs it on the CLI's own default |
+| `model` | none | The model the reviewer runs on, in its CLI's spelling: `openai/gpt-5-mini` for `pi`, `gpt-5-mini` for Copilot. Up to 200 letters, digits and `.` `_` `:` `/` `@` `+` `-`, starting with a letter, a digit or `@`. None runs Copilot on squiz's default, which `squiz doctor` names, and `pi` on its own default |
 | `copilotTokenFile` | none | The absolute path of a file holding the token a Copilot reviewer signs in with. None reads `~/.config/squiz/copilot-token` where it exists, and otherwise leaves Copilot on its own login |
 | `keepAwake` | `false` | `true` keeps the machine from idle sleep while a round runs, with `caffeinate` on macOS and `systemd-inhibit` on Linux. A closed lid still sleeps it |
 
@@ -114,8 +114,10 @@ This one reviews with Copilot on a chosen model:
 
 A value outside its range, or a key not in the table, is refused with an error
 naming it. Nothing checks that the reviewer's model differs from the coding
-agent's. Where Copilot writes and reviews, or its default model is the one
-Claude Code runs, set `model` to one the coding agent does not use.
+agent's. With no `model`, a Copilot reviewer runs squiz's default, never the
+model in Copilot's own settings, which is often the coding agent's. Where the
+coding agent runs that default, or `pi`'s default is the model it runs, set
+`model` to one the coding agent does not use.
 
 ### Signing the Copilot reviewer in with a token
 
@@ -152,7 +154,7 @@ Node 24.15.0
 tmux 3.7b
 Herdr 0.9.3
 squiz link: none on PATH. Not required in Claude Code, whose own shell runs squiz; for another coding agent, run squiz init
-Reviewer copilot 1.0.93 (/Users/jacy/squiz/.squiz.json), model gpt-6-astra, Copilot's default. Signed in with Copilot's own login; the check spent one request on gpt-6-astra
+Reviewer copilot 1.0.93 (/Users/jacy/squiz/.squiz.json), model gpt-6-astra, squiz's default. Signed in with Copilot's own login; the check spent one request on gpt-6-astra
 ```
 
 The last line names the reviewer and the model it will run on, read from the

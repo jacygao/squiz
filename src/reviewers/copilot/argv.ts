@@ -12,9 +12,10 @@
  * `-p`. Copilot with no `-p` and a stdin that is not a terminal takes stdin as
  * the prompt and runs as it does under `-p`.
  *
- * The model always goes on `--model`, which refuses a model Copilot does not
- * offer before any request. `COPILOT_MODEL` alone, set to such a model, runs the
- * round on another one and exits 0.
+ * The model always goes on `--model`: the configured one, or else squiz's
+ * default. `--model` refuses a model Copilot does not offer before any request,
+ * and wins over `COPILOT_MODEL`, a `model` in Copilot's settings and a model
+ * the account's administrator set.
  *
  * The grant and Copilot's own path check are the confinement. Copilot hides
  * from the model every tool `--available-tools` leaves out, so
@@ -37,6 +38,12 @@ import { SNAPSHOT_VARIABLE } from "./server.ts";
 
 /** The custom agent whose instructions are the charter, which `confine` writes. */
 export const AGENT_NAME = "squiz-reviewer";
+
+/**
+ * The model a round runs on where `.squiz.json` sets no `model`. The user's own
+ * Copilot model is often their coding agent's, which would review its own work.
+ */
+export const DEFAULT_MODEL = "gpt-6-astra";
 
 /** What Copilot calls the reporting server, and so the prefix of each call's name. */
 const SERVER_NAME = "squiz";
@@ -77,6 +84,7 @@ export function stderrFile(invocation: Invocation): string {
 
 /** Build the line for one round, for a reviewer in a pane or one with no terminal. */
 export function argv(invocation: Invocation): CommandLine {
+  const model = invocation.model ?? DEFAULT_MODEL;
   const prompt = quoted(resolve(invocation.directory, invocation.promptFile));
   const onStdin = Buffer.byteLength(invocation.prompt, "utf8") >= ARGUMENT_LIMIT_BYTES;
   const reports = resolve(invocation.directory, invocation.reportsFile);
@@ -115,10 +123,8 @@ export function argv(invocation: Invocation): CommandLine {
     // Leaves the reviewer reaching GitHub's API and its plan's model and experiment hosts, and no other.
     "--no-auto-update --disable-client-telemetry",
     '--additional-mcp-config "$0"',
-    // A configured model is the script's `$1`, so the shell passes it on without
-    // reading it. The user's default, which `confine` puts on `COPILOT_MODEL`,
-    // goes on `--model` too, so that Copilot refuses one it does not offer.
-    invocation.model === null ? '${COPILOT_MODEL:+--model "$COPILOT_MODEL"}' : '--model "$1"',
+    // The model is the script's `$1`, so the shell passes it on without reading it.
+    '--model "$1"',
     `--reasoning-effort ${effortOf(invocation.thinking)}`,
     `--usage-output-file ${usage}`,
     // A prompt file that cannot be opened leaves Copilot unstarted.
@@ -134,7 +140,7 @@ export function argv(invocation: Invocation): CommandLine {
   ].join(" ");
   return {
     command: "sh",
-    args: ["-c", script, JSON.stringify(config), ...(invocation.model === null ? [] : [invocation.model])],
+    args: ["-c", script, JSON.stringify(config), model],
     directory: invocation.directory,
     stdin: invocation.terminal === "none" ? "/dev/null" : "terminal",
     environment: {},

@@ -678,7 +678,7 @@ rounds, and it never edits the code under review. It is handed six things:
 | **The charter** | The standing rules for a review. It ships with squiz and is the same every round. |
 | **The project's instructions** | The snapshot's `AGENTS.md` and `CLAUDE.md`, after the charter (below). |
 | **A thinking level** | `thinking` from `.squiz.json` (§ 10 Configuration), set on every run, so it never comes from the CLI's own configuration. |
-| **A model** | `model` from `.squiz.json`, in the CLI's spelling, or none, which leaves the CLI on the user's default. |
+| **A model** | `model` from `.squiz.json`, in the CLI's spelling, or else the default its adapter names (Adapters, below). |
 
 **The prompt never carries the diff, and its size does not grow with it.** After
 the description come a `## History` section, which points the reviewer to the
@@ -915,8 +915,7 @@ the reviewer but the project's instructions** (Invocation). That leaves out:
 No `pi` extension and no MCP server runs but squiz's own, and Copilot's
 built-in GitHub MCP server is off. The charter is the Copilot reviewer's system
 prompt, which a same-named agent in the tree cannot override. Of the user's own
-Copilot configuration, only the default model and the signed-in user reach the
-reviewer.
+Copilot configuration, only the signed-in user reaches the reviewer.
 
 ### Adapters
 
@@ -929,16 +928,17 @@ another, which `squiz doctor` names (§ 7 The setup check). Copilot takes it as
 its reasoning effort, with `off` as `none`.
 
 **The reviewer runs on the configured `model`, in its CLI's spelling, or else on
-the user's default.** Each adapter spells it and finds the default as its own
-section says. A model the CLI does not offer fails the round at setup, with no
-review run and nothing spent, and the reason names `model` and its value:
+its adapter's default:** squiz's own under Copilot, the user's under `pi`. Each
+adapter spells it and names the default as its own section says. A model the
+CLI does not offer fails the round at setup, with no review run and nothing
+spent, and the reason names `model` and its value:
 
 ```
 "model" in .squiz.json is "openai/gpt-5", which is not a model pi offers; it must be a provider and model as pi --list-models lists them, such as "openai/gpt-5-mini"
 ```
 
-With no `model`, the reviewer's command line and environment are what they are
-without the setting.
+With no `model`, a `pi` reviewer's command line and environment are what they
+are without the setting.
 
 **A run that completed no message has a reason that adds that the reviewer
 exited, with its exit status where it ran detached, and what it said on
@@ -953,11 +953,12 @@ the reviewer is not signed in to Copilot: it said "Error: No authentication info
 
 Where Copilot words it any other way, and under `pi`, the round gives its
 ordinary reason, with what the reviewer said. That reason adds the model the run
-was handed, configured or the user's default:
+was handed: the configured one, or else the adapter's default, which `pi` words
+as "the user's default":
 
 ```
 the reviewer completed no message: sh exited 1; "model" in .squiz.json is "gpt-5-nano", which the reviewer's CLI may not offer
-the reviewer completed no message: sh exited; .squiz.json sets no "model", and the user's default, "gpt-6-astra", may not be one the reviewer's CLI offers
+the reviewer completed no message: sh exited; .squiz.json sets no "model", and squiz's default, "gpt-6-astra", may not be one the reviewer's CLI offers
 ```
 
 **Squiz checks every reporting call itself, whatever CLI serves it.** A
@@ -1012,9 +1013,9 @@ reports already read stand.
 
 The adapter `"reviewer": "copilot"` chooses.
 
-**With no `model` configured, the user's default is `COPILOT_MODEL`** in squiz's
-environment, or else `model` in the user's Copilot `settings.json`. With neither,
-the round runs on whatever Copilot falls back to.
+**With no `model` configured, a round runs on squiz's default, `gpt-6-astra`**,
+whatever model `COPILOT_MODEL` or the user's Copilot `settings.json` names. Only
+`model` in `.squiz.json` overrides it.
 
 **A Copilot run auto-updates nothing and sends no client telemetry.** It
 reaches three hosts, all on port 443: `api.github.com`, and the model host and
@@ -1767,10 +1768,10 @@ after the venue or version, as `(/work/squiz/.squiz.json)` where it was read and
 is not required`.
 
 The reviewer is the one `reviewer` names in `.squiz.json`, or `pi` outside a
-repository or without the file. Its row names the model a round would run on:
-`model` from `.squiz.json`, or else the user's default from the reviewer CLI's
-own settings, or else unknown. CLI settings that cannot be read are a warning
-for `pi` and a failure for Copilot.
+repository or without the file. Its row names the model a round would run on,
+and where it came from: `from .squiz.json`; `squiz's default`, for Copilot;
+`pi's default`, from `pi`'s own settings; or else unknown. Settings `pi` cannot
+read are a warning.
 
 For `pi`, wherever the row names a model, it ends with the thinking level a
 round runs at, read without a model request. A level that matches the
@@ -1779,9 +1780,9 @@ warning naming the configured level, the level it runs at and the levels the
 model offers. A level `pi` does not report is a warning with the reason.
 
 For Copilot, sign-in is checked by one prompt, which spends one request on the
-model the row names, or names no model where it is unknown. The prompt runs as
-a round's reviewer would run, signing in from the token file a round would use
-(§ 5 Tools), and the row says which source it signed in with: the token in
+model the row names. The prompt runs as a round's reviewer would run, signing in
+from the token file a round would use (§ 5 Tools), and the row says which source
+it signed in with: the token in
 `copilotTokenFile`, the token in the default file, or Copilot's own login. A
 `copilotTokenFile` that cannot be used fails the row without running Copilot. A
 default file that exists and cannot be used is a warning naming it, and the
@@ -2063,7 +2064,7 @@ worktree is a configuration that cannot be read.
 | `timeout` | 900 | Seconds one round's reviewer may run, settable 60 to 3,600 |
 | `tokens` | 10,000,000 | Tokens one round may spend, settable 100,000 to 10,000,000 |
 | `thinking` | `medium` | How hard the reviewer thinks, one of `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
-| `model` | none | The model the reviewer runs on, in its CLI's spelling: `provider/id` for `pi`, such as `openai/gpt-5-mini`, and the model's name for Copilot, such as `gpt-5-mini`. None runs the reviewer on the user's own default (§ 5 Adapters) |
+| `model` | none | The model the reviewer runs on, in its CLI's spelling: `provider/id` for `pi`, such as `openai/gpt-5-mini`, and the model's name for Copilot, such as `gpt-5-mini`. None runs Copilot on squiz's default and `pi` on the user's own (§ 5 Adapters) |
 | `copilotTokenFile` | none | The absolute path of a file holding the token the reviewer's Copilot signs in with. None reads the token from `~/.config/squiz/copilot-token` where that file exists, and otherwise leaves Copilot to its own login (§ 5 Tools) |
 | `keepAwake` | `false` | Whether the machine is kept from idle sleep while a round runs, `true` or `false` (§ 8 The review budget) |
 

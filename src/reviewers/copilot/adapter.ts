@@ -8,8 +8,8 @@
  */
 
 import type { Adapter } from "../adapter.ts";
-import { argv, grants, stderrFile } from "./argv.ts";
-import { confine, userModel } from "./confine.ts";
+import { argv, DEFAULT_MODEL, grants, stderrFile } from "./argv.ts";
+import { confine } from "./confine.ts";
 import { readReports } from "./reports.ts";
 import { resumeLine } from "./session.ts";
 
@@ -28,8 +28,5 @@ export const copilot: Adapter = {
     said.split("\n").some((line) => line.trim() === SIGNED_OUT)
       ? `the reviewer is not signed in to Copilot: it said "${SIGNED_OUT}"`
       : undefined,
-  userModel: (environment) => {
-    const model = userModel(environment);
-    return typeof model === "object" ? { problem: model.problem, failsTheRound: true } : model;
-  },
+  defaultModel: DEFAULT_MODEL,
 };

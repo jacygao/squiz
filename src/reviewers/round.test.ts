@@ -416,6 +416,17 @@ test("a run that completed no message on the user's default model names that mod
   });
 });
 
+test("#929: a run that completed no message on the adapter's default model names it as squiz's default, not the user's", async () => {
+  await inATree(async (tree) => {
+    const defaulted = { ...reviewer(sayingNothing).adapter, defaultModel: "gpt-6-astra", userModel: () => "claude-sonnet-5" };
+    const round = await runRound(defaulted, at(tree), 10);
+    assert.equal(round.outcome, "setup");
+    const reason = round.outcome === "setup" ? round.reason : "";
+    assert.match(reason, /\.squiz\.json sets no "model", and squiz's default, "gpt-6-astra", may not be one the reviewer's CLI offers/u);
+    assert.doesNotMatch(reason, /claude-sonnet-5/u);
+  });
+});
+
 test("a run whose stderr the adapter diagnoses gives the adapter's reason, and names no model (#849)", async () => {
   await inATree(async (tree) => {
     const signedOut = {

@@ -1,6 +1,6 @@
 ---
 settles: "§ 5: how each adapter hands its CLI the configured model, and how `pi`'s is checked before a round; § 6: which model the summary's reviewer line names"
-recorded: 2026-11-22
+recorded: 2026-12-13
 versions: { squiz: 645dacd }
 recheck-when: pi changes how --model matches a name, or Copilot changes what it does with a model it does not offer
 ---
@@ -26,8 +26,8 @@ recheck-when: pi changes how --model matches a name, or Copilot changes what it 
 - **Hand Copilot its model on `--model`, never through `COPILOT_MODEL` alone.**
   `--model` refuses a model Copilot does not offer before any request. Set
   through `COPILOT_MODEL` alone to such a model, Copilot runs the round on
-  another one and exits 0. The user's default, carried on `COPILOT_MODEL`, goes
-  on `--model` too.
+  another one and exits 0. Where `.squiz.json` sets no `model`, squiz's default
+  goes on `--model`.
 - **Name the model the run reported, never the configured one.** A round whose
   run reported no model reads "an unknown model".
 
