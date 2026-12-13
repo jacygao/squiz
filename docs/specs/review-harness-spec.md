@@ -1172,10 +1172,10 @@ a failed round that leaves a round to run: it posts its failure comment instead
 **A failed round that spends the last of the round cap or the token bound posts
 the summary of the rounds that ran**, and then its failure comment. § 3 The
 state file says how it records the close, and § 8 what `squiz review` exits for
-it. The summary counts each thread the failed round gave no verdict by
-the reviewer's last ruling on it (§ 3 The state file): a resolved thread last
-ruled `fixed` or `withdrawn` counts as that ruling, and every other one counts as
-`open`, or `disputed` where the coding agent replied. Its Notes end with this
+it. The summary counts each thread the failed round gave no verdict as the pull
+request shows it: a resolved thread counts as the `fixed` or `withdrawn` ruling
+that last closed it, and every other one counts as `open`, or `disputed` where
+the coding agent replied. Its Notes end with this
 line:
 
 ```markdown
@@ -1194,6 +1194,10 @@ Four blocks, in this order.
    then how many findings ended `fixed`, `withdrawn`, `open` and `disputed`.
    Findings raised counts every thread of the episode, and every finding no
    thread holds that Notes lists. A finding no thread holds carries no status.
+   A thread is counted as the pull request shows it. One GitHub would not
+   resolve counts as `open`, or `disputed` where the coding agent replied. One
+   GitHub would not re-open counts as the `fixed` or `withdrawn` ruling that
+   last closed it.
    The spend line and the reviewer line follow, as The format sets out.
 2. **Needs a person.** Every `open` finding and every `disputed` one, with its
    headline and where it sits: `file:line` for a thread on a line, and the file
@@ -1822,7 +1826,7 @@ it does on every path.
 | The threads cannot all be listed, or a call before the review runs out of its time | Exit 1, and no review runs. A failure comment is posted where GitHub still accepts one. A lookup that ran out of time is never read as no pull request. |
 | GitHub refuses a comment, a verdict or the summary | Nothing is retried. What landed stays, and the round's outcome stands. |
 | A verdict names a thread not handed over, or a second verdict names one thread | The verdict is not sent, and the first verdict stands. |
-| GitHub refuses a verdict | The thread stays as it was handed over, and the round counts it that way. |
+| GitHub refuses a verdict | The thread stays as it was handed over, and the round and the summary count it that way (§ 6). |
 | Some comments fail to post | stderr gives the count, and a later round makes the rest. |
 | A round found findings and posted none | The round failed, whatever its verdicts did. Exit 1 with the reason `round 2 found 3 findings and could not post them to PR #41`, a failure comment, and no summary. A later trigger retries the state where a round remains. |
 | The summary cannot be posted | The episode closes all the same, with exit 0 or 3. stderr says it closed without its summary and names GitHub's answer, on this run and on every later run on the closed episode. `squiz status` and `host.log` show it too. |

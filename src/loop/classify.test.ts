@@ -409,7 +409,7 @@ test("a thread this round posted on a file is located by its file alone", () => 
   );
 });
 
-test("the status a thread ends in is the reviewer's ruling, not what the mutation did", () => {
+test("#650: a thread whose resolve the venue refused ends open, as the pull request shows it", () => {
   const classified = classifyAtClose({
     ...quiet,
     handedOver: [threadFor("PRRT_1", onLine("src/queue.ts", 12, "Backoff resets on enqueue"))],
@@ -427,8 +427,8 @@ test("the status a thread ends in is the reviewer's ruling, not what the mutatio
   });
   assert.deepEqual(
     statuses(classified),
-    ["fixed"],
-    "the defect being gone is the reviewer's judgement, and a resolve that failed does not undo it",
+    ["open"],
+    "the thread is still open on the pull request, and the round's exit status counts it open",
   );
 });
 

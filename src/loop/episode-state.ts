@@ -160,12 +160,13 @@ export type EpisodeState = {
    */
   readonly records?: readonly StateRecord[];
   /**
-   * The reviewer's last ruling on each thread a round ruled on, by the thread's
-   * node id. A thread a finished review gave no verdict is held as `open`.
+   * The ruling each thread a round ruled on was last closed under, by the
+   * thread's node id, or `open` where no ruling has closed it. A thread a
+   * finished review gave no verdict is ruled `open`.
    *
    * GitHub's resolved state does not say whether `fixed` or `withdrawn` closed a
-   * thread, so a close whose round gave a thread no verdict reads it here.
-   * Absent is none.
+   * thread, so a close reads it here for a resolved thread its round gave no
+   * verdict, or whose re-open the venue refused. Absent is none.
    */
   readonly rulings?: Rulings;
 };
@@ -326,9 +327,20 @@ export function recordPostingSeconds(
   return { ...state, rounds };
 }
 
-/** The state with each of `rulings` in place of whatever its thread held before. */
+/**
+ * The state with each of `rulings` in place of whatever its thread held before,
+ * except that an `open` ruling leaves a `fixed` or `withdrawn` one standing.
+ *
+ * The record is written before the venue is asked to re-open the thread. Where
+ * it refuses, the thread stays closed under the earlier ruling, and that ruling
+ * is what counts it. A thread the venue did re-open is open, and nothing reads
+ * its record.
+ */
 export function recordRulings(state: EpisodeState, rulings: Rulings): EpisodeState {
-  return { ...state, rulings: { ...state.rulings, ...rulings } };
+  const kept = Object.entries(rulings).filter(
+    ([thread, verdict]) => verdict !== "open" || (state.rulings?.[thread] ?? "open") === "open",
+  );
+  return { ...state, rulings: { ...state.rulings, ...Object.fromEntries(kept) } };
 }
 
 /**

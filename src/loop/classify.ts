@@ -14,9 +14,10 @@
  * finding. A thread this round opened carries no comment the harness has read
  * back, and the finding it was written from is in hand instead.
  *
- * Nothing is carried between rounds and nothing here reads GitHub. Every thread
- * the reviewer opened is handed over each round, resolved ones included, so the
- * last round's own account covers the whole episode.
+ * Nothing here reads GitHub. Every thread the reviewer opened is handed over
+ * each round, resolved ones included, so the last round's own account covers the
+ * whole episode. The one thing carried from earlier rounds is the ruling each
+ * thread was closed under, for a thread the venue would not re-open.
  *
  * The comment itself is composed elsewhere, and nothing here throws.
  */
@@ -24,8 +25,9 @@
 import { statusOf, type ThreadStatus, type Verdict } from "../findings/status.ts";
 import { readThread } from "../findings/thread.ts";
 import type { ReviewThread } from "../venues/venue.ts";
+import type { Rulings } from "./episode-state.ts";
 import type { PostedFindings, Threaded } from "./post-findings.ts";
-import type { AppliedVerdicts } from "./verdicts.ts";
+import type { AppliedVerdict, AppliedVerdicts } from "./verdicts.ts";
 
 /** What the last round holds of the episode, which is the whole of it. */
 export type EpisodeAtClose = {
@@ -36,6 +38,12 @@ export type EpisodeAtClose = {
   readonly handedOver: readonly ReviewThread[];
   /** What the reviewer ruled on each of those threads. */
   readonly verdicts: AppliedVerdicts;
+  /**
+   * The `fixed` or `withdrawn` ruling each thread was last closed under, by
+   * thread id, as the episode's state records it. Read only for a thread the
+   * venue would not re-open. Absent is none.
+   */
+  readonly closedUnder?: Rulings;
   /**
    * What became of every finding this round raised, which is where the threads
    * it opened are. They are absent from the hand-over, which was read before
@@ -79,7 +87,9 @@ export type ClassifiedThread = {
  * Nothing is refused and nothing here throws.
  */
 export function classifyAtClose(closing: EpisodeAtClose): readonly ClassifiedThread[] {
-  const ruled = rulings(closing.verdicts);
+  // Keyed by the id each verdict names. A verdict read off its position in the
+  // list would land on whichever thread sat there.
+  const ruled = new Map(closing.verdicts.threads.map((applied) => [applied.thread, applied]));
   const unposted = new Set(
     closing.verdicts.threads
       .filter((applied) => applied.ruled === "open" && applied.reply?.outcome === "failed")
@@ -94,11 +104,14 @@ export function classifyAtClose(closing: EpisodeAtClose): readonly ClassifiedThr
     counted.add(thread.id);
     const reading = readThread(thread);
     if (reading.raised !== "finding") continue;
-    const verdict = ruled.get(thread.id);
+    const applied = ruled.get(thread.id);
     classified.push({
       // A thread with no entry is one no ruling on record closed, and the
       // default verdict counts it, resolved or not.
-      status: statusOf({ verdict: verdict ?? null, codingAgentReplied: reading.codingAgentReplied }),
+      status: statusOf({
+        verdict: applied === undefined ? null : shownAs(thread, applied, closing.closedUnder),
+        codingAgentReplied: reading.codingAgentReplied,
+      }),
       headline: reading.headline,
       location: locationOf(thread),
       ...(unposted.has(thread.id) ? { reasonUnposted: true } : {}),
@@ -124,18 +137,23 @@ export function classifyAtClose(closing: EpisodeAtClose): readonly ClassifiedThr
 }
 
 /**
- * What the reviewer ruled, by thread.
+ * The verdict `thread` is counted under: the reviewer's ruling, or, where the
+ * venue refused to apply it, the state the venue kept.
  *
- * A thread finds its verdict by the identifier the verdict names. A ruling read
- * off its position in the list would take the verdict on whichever thread sat
- * there.
+ * The counts follow what the pull request shows, so they agree with the exit
+ * status. A thread the venue kept open counts under `open`, and one it kept
+ * resolved under the ruling that closed it.
  *
- * A thread entered with no ruling is one the reviewer passed over, and the
- * default that makes a status of that belongs to `statusOf`. A thread with no
- * entry was never ruled on here at all.
+ * `null` is the reviewer passing the thread over, which `statusOf` reads as the
+ * default. It is also a thread kept resolved that no closing ruling is on record
+ * for, which only a person resolving it by hand leaves.
  */
-function rulings(verdicts: AppliedVerdicts): ReadonlyMap<string, Verdict | null> {
-  return new Map(verdicts.threads.map((applied) => [applied.thread, applied.ruled]));
+function shownAs(thread: ReviewThread, applied: AppliedVerdict, closedUnder: Rulings | undefined): Verdict | null {
+  if (applied.outcome !== "failed") return applied.ruled;
+  if (!thread.isResolved) return "open";
+  if (applied.ruled === "fixed" || applied.ruled === "withdrawn") return applied.ruled;
+  const closed = closedUnder?.[thread.id];
+  return closed === "fixed" || closed === "withdrawn" ? closed : null;
 }
 
 /** The threads this round's own findings opened, in the order they were posted. */

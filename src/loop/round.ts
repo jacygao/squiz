@@ -1224,6 +1224,7 @@ function closeAfterReview(
       rounds: state.rounds,
       handedOver,
       verdicts: account.verdicts,
+      ...(state.rulings === undefined ? {} : { closedUnder: state.rulings }),
       findings: account.findings,
       // What this round raised again is its own, and listed with its findings.
       earlier: notRaisedAgain(state.records ?? [], unthreadedNotes(account.findings)),
@@ -1297,6 +1298,7 @@ function closeOnFailure(
         rounds: state.rounds,
         handedOver,
         verdicts: { threads: [...account.verdicts.threads, ...unruled.threads], unapplied: account.verdicts.unapplied },
+        ...(state.rulings === undefined ? {} : { closedUnder: state.rulings }),
         findings: account.findings,
         earlier: notRaisedAgain(state.records ?? [], unthreadedNotes(account.findings)),
         because: by.bound,
