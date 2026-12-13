@@ -119,7 +119,7 @@ export type ProjectConfig = {
  * throws a `ConfigError`, because the defaults read then would look exactly
  * like a project that chose them.
  */
-export function findProjectConfig(worktree: string, until?: Deadline): ProjectConfig {
+export function findProjectConfig(worktree: string, until: Deadline): ProjectConfig {
   const main = mainWorktree(worktree, until);
   if (main.outcome === "failed") {
     throw new ConfigError(`the main worktree, which holds ${configFileName}, could not be found: ${main.reason}`);

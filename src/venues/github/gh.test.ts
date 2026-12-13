@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import { deadlineIn } from "../../reviewers/deadline.ts";
 import { standIn } from "../../testing/stand-in.ts";
+import type { GhCall } from "./gh.ts";
 import { boundOf, callGraphql, callRest, runGh } from "./gh.ts";
 
 type FakeGh = {
@@ -129,7 +130,8 @@ function included(status: string, body: string): string {
   return `HTTP/2.0 ${status}\nContent-Type: application/json; charset=utf-8\r\nX-Ratelimit-Remaining: 4987\r\n\r\n${body}`;
 }
 
-const anywhere = { directory: tmpdir() };
+// A deadline counted from each call, so no test spends another's time.
+const anywhere = (): GhCall => ({ directory: tmpdir(), until: deadlineIn(60_000) });
 
 /** A path, a body and an id all admit these, and none of them may reach a shell. */
 const hostile = "evil/$(id); rm -rf & `x` 'q'";
@@ -145,7 +147,7 @@ const LARGER_THAN_A_PIPE = "x".repeat(2_000_000);
 
 test("a REST answer carries the body and the HTTP status", async () => {
   await withFakeGh({ stdout: included("200 OK", '{"number":142,"head":{"sha":"abc"}}') }, () => {
-    const result = callRest({ path: "repos/o/r/pulls/142" }, anywhere);
+    const result = callRest({ path: "repos/o/r/pulls/142" }, anywhere());
 
     assert.deepEqual(result, {
       outcome: "answered",
@@ -172,7 +174,7 @@ test("a refused anchor reaches the caller as a 422 with its body", async () => {
     () => {
       const result = callRest(
         { path: "repos/o/r/pulls/142/comments", method: "POST", body: { line: 4 } },
-        anywhere,
+        anywhere(),
       );
 
       assert.equal(result.outcome, "exited");
@@ -190,7 +192,7 @@ test("a failure's reason carries the HTTP status and what gh said", async () => 
       stderr: "gh: Not Found (HTTP 404)\n",
     },
     () => {
-      const result = callRest({ path: "repos/o/r/pulls/999999" }, anywhere);
+      const result = callRest({ path: "repos/o/r/pulls/999999" }, anywhere());
 
       assert.equal(
         result.outcome === "exited" ? result.reason : "",
@@ -205,7 +207,7 @@ test("the status line is read whatever HTTP version it names", async () => {
   // at all the day that changes, and every call becomes unparsable.
   const stdout = `HTTP/1.1 201 Created\nContent-Type: application/json\r\n\r\n{"id":1}`;
   await withFakeGh({ stdout }, () => {
-    const result = callRest({ path: "repos/o/r/pulls/1/comments", method: "POST" }, anywhere);
+    const result = callRest({ path: "repos/o/r/pulls/1/comments", method: "POST" }, anywhere());
 
     assert.equal(result.outcome === "answered" ? result.httpStatus : null, 201);
   });
@@ -214,7 +216,7 @@ test("the status line is read whatever HTTP version it names", async () => {
 test("a GraphQL answer carries its data", async () => {
   const stdout = included("200 OK", '{"data":{"viewer":{"login":"jacygao"}}}');
   await withFakeGh({ stdout }, () => {
-    const result = callGraphql({ query: "query{viewer{login}}" }, anywhere);
+    const result = callGraphql({ query: "query{viewer{login}}" }, anywhere());
 
     assert.deepEqual(result, {
       outcome: "answered",
@@ -239,7 +241,7 @@ test("a GraphQL response carrying errors is a failure, at exit 0 and HTTP 200", 
   await withFakeGh({ status: 0, stdout }, () => {
     const result = callGraphql(
       { query: "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}" },
-      anywhere,
+      anywhere(),
     );
 
     assert.equal(
@@ -263,7 +265,7 @@ test("the errors array decides ahead of the exit status", async () => {
     JSON.stringify({ data: { node: null }, errors: [{ message: "NOT_FOUND" }] }),
   );
   await withFakeGh({ status: 1, stdout, stderr: "gh: NOT_FOUND\n" }, () => {
-    const result = callGraphql({ query: "query{node{id}}" }, anywhere);
+    const result = callGraphql({ query: "query{node{id}}" }, anywhere());
 
     assert.equal(result.outcome, "graphql-errors");
     assert.equal(result.outcome === "graphql-errors" ? result.httpStatus : null, 200);
@@ -273,7 +275,7 @@ test("the errors array decides ahead of the exit status", async () => {
 test("an empty errors array is an answer", async () => {
   const stdout = included("200 OK", '{"data":{"repository":null},"errors":[]}');
   await withFakeGh({ stdout }, () => {
-    const result = callGraphql({ query: "query{repository{id}}" }, anywhere);
+    const result = callGraphql({ query: "query{repository{id}}" }, anywhere());
 
     assert.equal(result.outcome, "answered");
   });
@@ -283,20 +285,20 @@ test("a gh that printed nothing never parses into an answer", async () => {
   // Exit 0 and silence. There is no answer in that, on either transport.
   await withFakeGh({ stdout: "" }, () => {
     assert.notEqual(
-      callRest({ path: "repos/o/r/pulls/1" }, anywhere).outcome,
+      callRest({ path: "repos/o/r/pulls/1" }, anywhere()).outcome,
       "answered",
       "an empty stdout must not read as an empty response body",
     );
-    assert.notEqual(callGraphql({ query: "query{viewer{login}}" }, anywhere).outcome, "answered");
+    assert.notEqual(callGraphql({ query: "query{viewer{login}}" }, anywhere()).outcome, "answered");
     // runGh parses nothing, so the silence reaches its caller as silence and is
     // refused where the answer is read.
-    assert.deepEqual(runGh(["pr", "diff"], anywhere), { outcome: "ran", stdout: "" });
+    assert.deepEqual(runGh(["pr", "diff"], anywhere()), { outcome: "ran", stdout: "" });
   });
 });
 
 test("a body that is not JSON is a failure that still carries the status", async () => {
   await withFakeGh({ stdout: included("200 OK", "<html>a proxy said no</html>") }, () => {
-    const result = callRest({ path: "repos/o/r/pulls/1" }, anywhere);
+    const result = callRest({ path: "repos/o/r/pulls/1" }, anywhere());
 
     assert.equal(result.outcome, "unparsable");
     assert.equal(result.outcome === "unparsable" ? result.httpStatus : null, 200);
@@ -305,7 +307,7 @@ test("a body that is not JSON is a failure that still carries the status", async
 
 test("a response with headers and no body is a failure", async () => {
   await withFakeGh({ stdout: "HTTP/2.0 200 OK\nContent-Type: application/json\r\n" }, () => {
-    const result = callRest({ path: "repos/o/r/pulls/1" }, anywhere);
+    const result = callRest({ path: "repos/o/r/pulls/1" }, anywhere());
 
     assert.equal(result.outcome, "unparsable");
   });
@@ -313,7 +315,7 @@ test("a response with headers and no body is a failure", async () => {
 
 test("a gh that is not installed is a failure and not a throw", async () => {
   await withNoGh(() => {
-    const result = callRest({ path: "repos/o/r/pulls/1" }, anywhere);
+    const result = callRest({ path: "repos/o/r/pulls/1" }, anywhere());
 
     assert.equal(
       result.outcome,
@@ -338,7 +340,7 @@ test("a gh that answered before it read the body is reported by what it answered
           method: "POST",
           body: { body: LARGER_THAN_A_PIPE },
         },
-        anywhere,
+        anywhere(),
       );
 
       assert.equal(
@@ -370,7 +372,7 @@ test("a gh that exits 0 before it read the body is never an answer", async () =>
           method: "POST",
           body: { body: LARGER_THAN_A_PIPE },
         },
-        anywhere,
+        anywhere(),
       );
 
       assert.notEqual(
@@ -387,7 +389,7 @@ test("a gh killed while its body is being written is unreachable, not a gh that 
   await withFakeGh({ answersUnread: true, selfKill: true }, () => {
     const result = callRest(
       { path: "repos/o/r/pulls/142/comments", method: "POST", body: { body: LARGER_THAN_A_PIPE } },
-      anywhere,
+      anywhere(),
     );
 
     assert.equal(result.outcome, "unreachable");
@@ -401,7 +403,7 @@ test("a gh that hangs is abandoned at the bound and GitHub is unreachable", asyn
   // keeps the test short; nothing can raise the ceiling.
   const started = Date.now();
   await withFakeGh({ hangSeconds: 30 }, () => {
-    const result = callRest({ path: "repos/o/r/pulls/1" }, { ...anywhere, boundMs: 250 });
+    const result = callRest({ path: "repos/o/r/pulls/1" }, { ...anywhere(), boundMs: 250 });
 
     assert.equal(
       result.outcome,
@@ -430,7 +432,7 @@ test("no call is given more than thirty seconds, however long its caller asks fo
 test("a call with nothing left on the shared deadline is not made at all", async () => {
   await withFakeGh({ stdout: included("200 OK", "{}") }, (gh) => {
     const passed = deadlineIn(0);
-    const result = callRest({ path: "repos/o/r/pulls/1" }, { ...anywhere, until: passed });
+    const result = callRest({ path: "repos/o/r/pulls/1" }, { ...anywhere(), until: passed });
 
     assert.equal(result.outcome, "unreachable");
     assert.equal(
@@ -446,7 +448,7 @@ test("the shared deadline holds where it is shorter than the bound asked for", a
   await withFakeGh({ hangSeconds: 30 }, () => {
     const result = callRest(
       { path: "repos/o/r/pulls/1" },
-      { ...anywhere, boundMs: 20_000, until: deadlineIn(250) },
+      { ...anywhere(), boundMs: 20_000, until: deadlineIn(250) },
     );
 
     assert.equal(result.outcome, "unreachable");
@@ -459,7 +461,7 @@ test("the shared deadline holds where it is shorter than the bound asked for", a
 
 test("a gh killed by a signal is unreachable rather than an exit of null", async () => {
   await withFakeGh({ selfKill: true }, () => {
-    const result = runGh(["pr", "list"], anywhere);
+    const result = runGh(["pr", "list"], anywhere());
 
     assert.equal(result.outcome, "unreachable");
     assert.match(result.outcome === "unreachable" ? result.reason : "", /killed by SIGKILL/u);
@@ -476,7 +478,7 @@ test("a REST body goes on stdin as JSON and never into the argument array", asyn
         method: "POST",
         body: { body: hostile, line: 4, side: "RIGHT" },
       },
-      anywhere,
+      anywhere(),
     );
 
     assert.deepEqual(gh.arguments(), [
@@ -494,7 +496,7 @@ test("a REST body goes on stdin as JSON and never into the argument array", asyn
 
 test("a call with no body reads nothing from stdin", async () => {
   await withFakeGh({ stdout: included("200 OK", "{}") }, (gh) => {
-    callRest({ path: "repos/o/r/pulls/1" }, anywhere);
+    callRest({ path: "repos/o/r/pulls/1" }, anywhere());
 
     assert.deepEqual(gh.arguments(), ["api", "--include", "repos/o/r/pulls/1"]);
     assert.equal(gh.stdin(), "");
@@ -504,7 +506,7 @@ test("a call with no body reads nothing from stdin", async () => {
 test("a GraphQL query and its variables go as one JSON body", async () => {
   const query = "mutation($threadId:ID!,$body:String!){addPullRequestReviewThreadReply}";
   await withFakeGh({ stdout: included("200 OK", '{"data":{}}') }, (gh) => {
-    callGraphql({ query, variables: { threadId: "PRRT_kwDOUEd2qM6fnpx6", body: hostile } }, anywhere);
+    callGraphql({ query, variables: { threadId: "PRRT_kwDOUEd2qM6fnpx6", body: hostile } }, anywhere());
 
     assert.deepEqual(gh.arguments(), ["api", "graphql", "--include", "--input", "-"]);
     assert.deepEqual(JSON.parse(gh.stdin()), {
@@ -516,7 +518,7 @@ test("a GraphQL query and its variables go as one JSON body", async () => {
 
 test("an argument array reaches gh unsplit, whatever it holds", async () => {
   await withFakeGh({ stdout: "{}" }, (gh) => {
-    runGh(["pr", "list", "--head", hostile], anywhere);
+    runGh(["pr", "list", "--head", hostile], anywhere());
 
     assert.deepEqual(gh.arguments(), ["pr", "list", "--head", hostile]);
   });
@@ -527,7 +529,7 @@ test("gh is run from the directory it was given", async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "squiz-where-")));
   try {
     await withFakeGh({ stdout: included("200 OK", "{}") }, (gh) => {
-      callRest({ path: "repos/{owner}/{repo}/pulls/1" }, { directory });
+      callRest({ path: "repos/{owner}/{repo}/pulls/1" }, { directory, until: deadlineIn(60_000) });
 
       assert.equal(gh.workingDirectory(), directory);
     });

@@ -15,7 +15,7 @@ export type GitOutput =
 
 export type GitOptions = {
   /** Git is not started once it has passed, and is killed when it passes. */
-  readonly until?: Deadline | undefined;
+  readonly until: Deadline;
   /**
    * The exit statuses that are answers rather than failures. One other than 0
    * is an answer only where git said nothing on stderr.
@@ -34,9 +34,9 @@ export type GitOptions = {
  * exited with a status that is not an answer comes back as `ran: false`, with
  * the reason as a single line.
  */
-export function runGit(directory: string, args: readonly string[], options: GitOptions = {}): GitOutput {
+export function runGit(directory: string, args: readonly string[], options: GitOptions): GitOutput {
   const { until, answers = [0], ranOut = RAN_OUT, env = process.env } = options;
-  if (until?.passed() === true) return { ran: false, reason: ranOut };
+  if (until.passed()) return { ran: false, reason: ranOut };
 
   const result = spawnSync("git", args, {
     cwd: directory,
@@ -49,7 +49,7 @@ export function runGit(directory: string, args: readonly string[], options: GitO
     env: { ...env, GIT_TERMINAL_PROMPT: "0" },
     // A timeout of zero is no timeout at all, so a deadline with nothing left
     // still bounds the call.
-    ...(until === undefined ? {} : { timeout: Math.max(1, until.remaining()) }),
+    timeout: Math.max(1, until.remaining()),
   });
 
   if (result.error !== undefined) {

@@ -111,7 +111,7 @@ function listing(fields: Readonly<Record<string, unknown>>): string {
 
 test("a branch with an open pull request comes back with everything the round needs", async () => {
   await withFakeGh({ stdout: listing(row) }, () => {
-    const result = findPullRequestForBranch("feature", { directory: tmpdir() });
+    const result = findPullRequestForBranch("feature", { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.deepEqual(result, {
       outcome: "found",
@@ -129,7 +129,7 @@ test("a branch with an open pull request comes back with everything the round ne
 
 test("a draft pull request is found, and says it is a draft (#720)", async () => {
   await withFakeGh({ stdout: listing({ ...row, isDraft: true }) }, () => {
-    const result = findPullRequestForBranch("feature", { directory: tmpdir() });
+    const result = findPullRequestForBranch("feature", { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(result.outcome, "found", JSON.stringify(result));
     assert.equal(result.outcome === "found" ? result.draft : null, true);
@@ -141,7 +141,7 @@ test("the sha that comes back is the head's, never the base's", async () => {
   // place is refused as a path error that never names the commit. A round that
   // carried the wrong one would be told its anchors were wrong.
   await withFakeGh({ stdout: listing(row) }, () => {
-    const result = findPullRequestForBranch("feature", { directory: tmpdir() });
+    const result = findPullRequestForBranch("feature", { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(
       result.outcome === "found" ? result.headSha : null,
@@ -153,7 +153,7 @@ test("the sha that comes back is the head's, never the base's", async () => {
 
 test("a pull request with no description is found, with an empty one", async () => {
   await withFakeGh({ stdout: listing({ ...row, body: "" }) }, () => {
-    const result = findPullRequestForBranch("feature", { directory: tmpdir() });
+    const result = findPullRequestForBranch("feature", { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(result.outcome, "found");
     assert.equal(result.outcome === "found" ? result.description : null, "");
@@ -162,7 +162,7 @@ test("a pull request with no description is found, with an empty one", async () 
 
 test("an empty list is an answer of none", async () => {
   await withFakeGh({ stdout: "[]\n" }, () => {
-    const result = findPullRequestForBranch("feature", { directory: tmpdir() });
+    const result = findPullRequestForBranch("feature", { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.deepEqual(result, { outcome: "none" });
   });
@@ -198,7 +198,7 @@ test("a gh that exits non-zero is a failure, never an answer of none", async () 
       stderr: "HTTP 401: Bad credentials (https://api.github.com/graphql)\n",
     },
     () => {
-      const result = findPullRequestForBranch("feature", { directory: tmpdir() });
+      const result = findPullRequestForBranch("feature", { directory: tmpdir(), until: deadlineIn(60_000) });
 
       assert.deepEqual(result, {
         outcome: "failed",
@@ -210,7 +210,7 @@ test("a gh that exits non-zero is a failure, never an answer of none", async () 
 
 test("a gh that is not installed is a failure", async () => {
   await withNoGh(() => {
-    const result = findPullRequestForBranch("feature", { directory: tmpdir() });
+    const result = findPullRequestForBranch("feature", { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(result.outcome, "failed");
     assert.match(
@@ -225,7 +225,7 @@ test("a zero exit with no output at all is a failure", async () => {
   // `gh` said nothing and succeeded. There is no pull request in that, but
   // there is no "none" in it either.
   await withFakeGh({ stdout: "" }, () => {
-    const result = findPullRequestForBranch("feature", { directory: tmpdir() });
+    const result = findPullRequestForBranch("feature", { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(result.outcome, "failed");
   });
@@ -233,7 +233,7 @@ test("a zero exit with no output at all is a failure", async () => {
 
 test("an answer that is not JSON is a failure", async () => {
   await withFakeGh({ stdout: "gh: something went sideways\n" }, () => {
-    const result = findPullRequestForBranch("feature", { directory: tmpdir() });
+    const result = findPullRequestForBranch("feature", { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.deepEqual(result, {
       outcome: "failed",
@@ -244,7 +244,7 @@ test("an answer that is not JSON is a failure", async () => {
 
 test("a row carrying no usable number is a failure", async () => {
   await withFakeGh({ stdout: '[{"number":"142"}]' }, () => {
-    const result = findPullRequestForBranch("feature", { directory: tmpdir() });
+    const result = findPullRequestForBranch("feature", { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(result.outcome, "failed");
   });
@@ -256,7 +256,7 @@ test("a row missing any field the round needs is a failure", async () => {
     delete missing[field];
 
     await withFakeGh({ stdout: listing(missing) }, () => {
-      const result = findPullRequestForBranch("feature", { directory: tmpdir() });
+      const result = findPullRequestForBranch("feature", { directory: tmpdir(), until: deadlineIn(60_000) });
 
       assert.equal(
         result.outcome,
@@ -272,7 +272,7 @@ test("the branch reaches gh as one argument, whatever git let into it", async ()
   // is attacker-influenced. Passed as an array it is a value and nothing else.
   const branch = "evil/$(id);rm-rf&`x`";
   await withFakeGh({ stdout: "[]" }, (gh) => {
-    findPullRequestForBranch(branch, { directory: tmpdir() });
+    findPullRequestForBranch(branch, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.deepEqual(gh.arguments(), [
       "pr",
@@ -294,7 +294,7 @@ test("gh is asked from the directory it was given", async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "squiz-where-")));
   try {
     await withFakeGh({ stdout: "[]" }, (gh) => {
-      findPullRequestForBranch("feature", { directory: directory });
+      findPullRequestForBranch("feature", { directory, until: deadlineIn(60_000) });
 
       assert.equal(gh.workingDirectory(), directory);
     });

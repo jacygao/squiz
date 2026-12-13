@@ -148,7 +148,7 @@ export function venueFor(config: Pick<Config, "venue">): Venue {
  */
 export function venueAt(
   directory: string,
-  until?: Deadline,
+  until: Deadline,
 ): { readonly outcome: "chosen"; readonly venue: Venue; readonly project: ProjectConfig } | Failed {
   let project: ProjectConfig;
   try {

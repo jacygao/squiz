@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { deadlineIn } from "../reviewers/deadline.ts";
 import { underOldGit } from "../testing/old-git.ts";
 import { mainWorktree, worktreeToplevel } from "./toplevel.ts";
 
@@ -62,7 +63,7 @@ test("the worktree root comes back rather than the directory the hook fired in",
     const inside = join(root, "src", "deep");
     await mkdir(inside, { recursive: true });
 
-    assert.deepEqual(worktreeToplevel(inside), {
+    assert.deepEqual(worktreeToplevel(inside, deadlineIn(10_000)), {
       outcome: "resolved",
       path: resolved(root),
     });
@@ -79,8 +80,8 @@ test("two worktrees of one repository resolve apart", async () => {
     commitOn(first, "review/first");
     git(first, "worktree", "add", "--quiet", second, "-b", "review/second");
 
-    const one = worktreeToplevel(first);
-    const other = worktreeToplevel(second);
+    const one = worktreeToplevel(first, deadlineIn(10_000));
+    const other = worktreeToplevel(second, deadlineIn(10_000));
 
     assert.deepEqual(one, { outcome: "resolved", path: resolved(first) });
     assert.deepEqual(other, { outcome: "resolved", path: resolved(second) });
@@ -89,7 +90,7 @@ test("two worktrees of one repository resolve apart", async () => {
 
 test("a directory that is no repository is a failure carrying git's own words", async () => {
   await withTemporaryDirectory((directory) => {
-    const result = worktreeToplevel(directory);
+    const result = worktreeToplevel(directory, deadlineIn(10_000));
 
     assert.equal(result.outcome, "failed");
     assert.match(
@@ -106,7 +107,7 @@ test("a git that is not installed is a failure", async () => {
     // the lookup to a default one, which is where git actually is.
     process.env["PATH"] = directory;
     try {
-      const result = worktreeToplevel(directory);
+      const result = worktreeToplevel(directory, deadlineIn(10_000));
 
       assert.equal(result.outcome, "failed");
       assert.match(result.outcome === "failed" ? result.reason : "", /git could not be run/u);
@@ -125,7 +126,7 @@ test("#969: a git with no -z for worktree list, as before 2.36, still names the 
     commitOn(main, "main");
     git(main, "worktree", "add", "--quiet", linked, "-b", "review/linked");
 
-    const found = await underOldGit(() => mainWorktree(linked));
+    const found = await underOldGit(() => mainWorktree(linked, deadlineIn(10_000)));
 
     assert.deepEqual(found, { outcome: "resolved", path: resolved(main) });
   });

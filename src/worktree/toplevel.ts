@@ -23,21 +23,21 @@ export type ToplevelLookup =
  * Ask git for the root of the worktree holding `directory`.
  *
  * `until` bounds the call: git is killed at it, and the answer is a `failed` that
- * says the time ran out. Without one the call runs as long as git does.
+ * says the time ran out.
  *
  * Never throws. A git that is missing, a directory that is no repository and a
  * git that answered nothing all come back as `failed`, carrying the reason as a
  * single line.
  */
-export function worktreeToplevel(directory: string, until?: Deadline): ToplevelLookup {
-  if (until?.passed() === true) return failed(RAN_OUT);
+export function worktreeToplevel(directory: string, until: Deadline): ToplevelLookup {
+  if (until.passed()) return failed(RAN_OUT);
 
   const result = spawnSync("git", ["rev-parse", "--show-toplevel"], {
     cwd: directory,
     encoding: "utf8",
     // A timeout of zero is no timeout at all, so a deadline with nothing left
     // still bounds the call.
-    ...(until === undefined ? {} : { timeout: Math.max(1, until.remaining()) }),
+    timeout: Math.max(1, until.remaining()),
   });
 
   if (result.error !== undefined) {
@@ -64,7 +64,7 @@ export type MainWorktreeLookup =
   | { readonly outcome: "failed"; readonly reason: string };
 
 /** Ask git for the main worktree of the repository holding `directory`. Never throws. */
-export function mainWorktree(directory: string, until?: Deadline): MainWorktreeLookup {
+export function mainWorktree(directory: string, until: Deadline): MainWorktreeLookup {
   const asked = listWorktrees((args) => runGit(directory, args, { until, ranOut: RAN_OUT }));
   if (!asked.ran) return { outcome: "failed", reason: asked.reason };
   return { outcome: "resolved", path: mainWorktreeIn(asked.stdout) };

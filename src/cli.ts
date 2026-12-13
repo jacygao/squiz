@@ -42,7 +42,7 @@ const PROBE_BOUND_MS = 15_000;
 const SIGN_IN_BOUND_MS = 60_000;
 
 // Under the two minutes Claude Code gives a shell command by default.
-const THREAD_COMMAND_BUDGET_MS = 100_000;
+const COMMAND_BUDGET_MS = 100_000;
 
 function dispatch(argv: readonly string[]): number | Promise<number> {
   const command = argv[0];
@@ -59,7 +59,7 @@ function dispatch(argv: readonly string[]): number | Promise<number> {
     return postReply(argv.slice(1));
   }
   if (command === "status") {
-    const chosen = venueAt(process.cwd());
+    const chosen = venueAt(process.cwd(), deadlineIn(COMMAND_BUDGET_MS));
     if (chosen.outcome === "failed") {
       reportFailure(`no reviews listed: ${chosen.reason}`);
       return 0;
@@ -157,7 +157,7 @@ function targetOf(directory: string, until: Deadline): Target {
 
 /** List the open threads on the change the venue reads where the command ran. */
 function listThreads(): HookExit {
-  const until = deadlineIn(THREAD_COMMAND_BUDGET_MS);
+  const until = deadlineIn(COMMAND_BUDGET_MS);
   const target = targetOf(process.cwd(), until);
   if (target.outcome !== "found") {
     reportFailure(`no threads listed: ${target.reason}`);
@@ -203,7 +203,7 @@ function postReply(args: readonly string[]): HookExit {
     return 0;
   }
 
-  const until = deadlineIn(THREAD_COMMAND_BUDGET_MS);
+  const until = deadlineIn(COMMAND_BUDGET_MS);
   const target = targetOf(process.cwd(), until);
   if (target.outcome !== "found") {
     reportFailure(`nothing replied: ${target.reason}`);

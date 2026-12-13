@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { deadlineIn } from "../../reviewers/deadline.ts";
 import { standIn } from "../../testing/stand-in.ts";
+import type { GhCall } from "./gh.ts";
 import { postSummary } from "./summary.ts";
 
 type FakeGh = {
@@ -98,7 +100,8 @@ function included(status: string, body: string): string {
   return `HTTP/2.0 ${status}\nContent-Type: application/json; charset=utf-8\r\n\r\n${body}`;
 }
 
-const anywhere = { directory: tmpdir() };
+// A deadline counted from each call, so no test spends another's time.
+const anywhere = (): GhCall => ({ directory: tmpdir(), until: deadlineIn(60_000) });
 
 /** An issue comment as GitHub returns one: no `path`, no `line`, an `IC_` node id. */
 const created = included(
@@ -120,7 +123,7 @@ function sent(stdin: string): Record<string, unknown> {
 
 test("the summary is posted to the issues endpoint for the pull request's number", async () => {
   await withFakeGh({ stdout: created }, (gh) => {
-    const result = postSummary(142, "**Squiz review — 3 rounds, 6 findings**", anywhere);
+    const result = postSummary(142, "**Squiz review — 3 rounds, 6 findings**", anywhere());
 
     assert.deepEqual(result, { outcome: "posted" });
     assert.deepEqual(
@@ -143,7 +146,7 @@ test("the request carries a body and nothing else", async () => {
   // A `path` or a `line` alongside the body is what makes a request a review
   // comment, and that request would answer 201 too.
   await withFakeGh({ stdout: created }, (gh) => {
-    postSummary(142, "the summary", anywhere);
+    postSummary(142, "the summary", anywhere());
 
     assert.deepEqual(sent(gh.stdin()), { body: "the summary" });
   });
@@ -164,7 +167,7 @@ test("a body reaches gh verbatim, whatever a summary puts in it", async () => {
   ].join("\n");
 
   await withFakeGh({ stdout: created }, (gh) => {
-    postSummary(142, body, anywhere);
+    postSummary(142, body, anywhere());
 
     assert.equal(sent(gh.stdin())["body"], body, "the summary is never edited, so this is permanent");
   });
@@ -178,7 +181,7 @@ test("a gh that exits non-zero is a failure", async () => {
       stderr: "gh: Not Found (HTTP 404)\n",
     },
     () => {
-      const result = postSummary(142, "the summary", anywhere);
+      const result = postSummary(142, "the summary", anywhere());
 
       assert.deepEqual(result, {
         outcome: "failed",
@@ -192,7 +195,7 @@ test("an error status gh did not fail on is a failure", async () => {
   // Nothing posts the summary a second time, so a comment that did not land
   // must never read as one that did.
   await withFakeGh({ stdout: included("404 Not Found", '{"message":"Not Found"}') }, () => {
-    const result = postSummary(142, "the summary", anywhere);
+    const result = postSummary(142, "the summary", anywhere());
 
     assert.deepEqual(result, {
       outcome: "failed",
@@ -203,7 +206,7 @@ test("an error status gh did not fail on is a failure", async () => {
 
 test("a gh that is not installed is a failure", async () => {
   await withNoGh(() => {
-    const result = postSummary(142, "the summary", anywhere);
+    const result = postSummary(142, "the summary", anywhere());
 
     assert.equal(result.outcome, "failed");
     assert.match(
@@ -216,7 +219,7 @@ test("a gh that is not installed is a failure", async () => {
 
 test("an answer that is not JSON is a failure", async () => {
   await withFakeGh({ stdout: "gh: something went sideways\n" }, () => {
-    const result = postSummary(142, "the summary", anywhere);
+    const result = postSummary(142, "the summary", anywhere());
 
     assert.equal(result.outcome, "failed");
   });
