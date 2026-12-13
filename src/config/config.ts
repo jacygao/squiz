@@ -46,6 +46,8 @@ export type Config = {
    * own login.
    */
   copilotTokenFile: string | null;
+  // Whether the round host holds off idle sleep while a round runs.
+  keepAwake: boolean;
 };
 
 // Every setting has a default, so a project that writes no file still runs.
@@ -60,6 +62,7 @@ export const defaultConfig: Readonly<Config> = Object.freeze({
   thinking: "medium",
   model: null,
   copilotTokenFile: null,
+  keepAwake: false,
 });
 
 /**
@@ -76,7 +79,7 @@ export class ConfigError extends Error {
   }
 }
 
-const settingNames = ["venue", "reviewer", "rounds", "timeout", "tokens", "thinking", "model", "copilotTokenFile"] as const;
+const settingNames = ["venue", "reviewer", "rounds", "timeout", "tokens", "thinking", "model", "copilotTokenFile", "keepAwake"] as const;
 
 const settingList = `${settingNames.slice(0, -1).map((name) => `"${name}"`).join(", ")} and "${settingNames.at(-1)}"`;
 
@@ -218,6 +221,7 @@ function parse(source: string, path: string): Config {
       : defaultConfig.thinking,
     model: has(raw, "model") ? modelOf(path, raw["model"]) : defaultConfig.model,
     copilotTokenFile: has(raw, "copilotTokenFile") ? tokenFileOf(path, raw["copilotTokenFile"]) : defaultConfig.copilotTokenFile,
+    keepAwake: has(raw, "keepAwake") ? switchOf(path, "keepAwake", raw["keepAwake"]) : defaultConfig.keepAwake,
   };
 }
 
@@ -243,6 +247,11 @@ function wholeNumber(
     throw new ConfigError(reject(path, setting, value, expected));
   }
   return value;
+}
+
+function switchOf(path: string, setting: string, value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  throw new ConfigError(reject(path, setting, value, "true or false"));
 }
 
 export function isReviewer(value: unknown): value is Reviewer {

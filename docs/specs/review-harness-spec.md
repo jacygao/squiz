@@ -1921,6 +1921,14 @@ most the bound itself in one round, so no review runs longer than twice its
 bound. The calls outside the review, and `squiz review`'s wait, count sleep as
 they count any other time.
 
+**Where `keepAwake` is set, the round host holds off idle sleep for as long as
+each round runs**, with `caffeinate` on macOS and `systemd-inhibit` on Linux. The
+hold ends with the round, or with the round host if it dies first, however it
+was killed. It stops idle sleep alone: a closed lid, a sleep a person asks for
+and a sleep forced by a low battery still happen. Where the tool cannot be
+started, or the hold ends before the round does, the round runs on as it would
+without the setting, and `host.log` says why.
+
 **`squiz review` waits within one deadline of 540 seconds**, counted from its
 start. A run whose round ends first returns the round's result, 0, 2 or 3, or 1
 with the reason the round recorded, and posts no second failure comment. Listing
@@ -2032,6 +2040,7 @@ worktree is a configuration that cannot be read.
 | `thinking` | `medium` | How hard the reviewer thinks, one of `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
 | `model` | none | The model the reviewer runs on, in its CLI's spelling: `provider/id` for `pi`, such as `openai/gpt-5-mini`, and the model's name for Copilot, such as `gpt-5-mini`. None runs the reviewer on the user's own default (§ 5 Adapters) |
 | `copilotTokenFile` | none | The absolute path of a file holding the token the reviewer's Copilot signs in with. None reads the token from `~/.config/squiz/copilot-token` where that file exists, and otherwise leaves Copilot to its own login (§ 5 Tools) |
+| `keepAwake` | `false` | Whether the machine is kept from idle sleep while a round runs, `true` or `false` (§ 8 The review budget) |
 
 `model` is up to 200 letters, digits and `.` `_` `:` `/` `@` `+` `-`, starting
 with a letter, a digit or `@`. An empty string is refused rather than read as

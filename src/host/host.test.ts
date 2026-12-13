@@ -2308,3 +2308,45 @@ test("#829: a state queued on a closed episode under the local venue gets a note
     `Squiz did not review the working tree at ${ran.firstHead.slice(0, 7)}: the episode had closed before a round took this state.`,
   );
 });
+
+/** A fake of both tools that hold off sleep. It writes `held` beside itself, then waits up to half a minute. */
+const FAKE_HOLD = `echo "$*" > "$(dirname "$0")/held"\nexec sleep 30\n`;
+
+function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function fakeHolds(fixture: Fixture): void {
+  for (const tool of ["caffeinate", "systemd-inhibit"]) standIn(fixture.binaries, tool, FAKE_HOLD);
+}
+
+test("#744: with keepAwake set, idle sleep is held off while the reviewer runs, and the hold ends with the round", async () => {
+  let holder: number | undefined;
+  let heldAtStart = false;
+  const ran = await host({
+    records: atHead,
+    config: { keepAwake: true },
+    reviewer: "sleep 1",
+    before: fakeHolds,
+    onStart: (_index, fixture) => {
+      const log = readFileSync(join(fixture.episode.directory, "host.log"), "utf8");
+      const pid = /^.* round 1: holding off idle sleep with \S+ .*, process (\d+)$/mu.exec(log)?.[1];
+      holder = pid === undefined ? undefined : Number(pid);
+      heldAtStart = holder !== undefined && running(holder);
+    },
+    after: () => {
+      if (holder !== undefined && running(holder)) process.kill(holder, "SIGKILL");
+    },
+  });
+
+  const [record] = recordsOf(ran.state);
+  assert.ok(record?.status === "reviewed", `recorded as ${JSON.stringify(record)}; the log says:\n${ran.log}`);
+  assert.ok(heldAtStart, `no hold was running as the reviewer started; the log says:\n${ran.log}`);
+  assert.ok(holder !== undefined && !running(holder), "the hold outlived the round");
+  assert.match(ran.log, /^.* round 1: idle sleep is no longer held off$/mu);
+});

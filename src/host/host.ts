@@ -60,6 +60,7 @@ import type { Refusal } from "../sessions/session.ts";
 import { takeEpisodeHostLock, type HostLock } from "./lock.ts";
 import { sweepEnded } from "./sweep.ts";
 import { ownerNote, threadsToPrint, type FailedNoteClose } from "./owner-note.ts";
+import { holdOffSleep } from "./sleep-hold.ts";
 import { wakeOwner } from "./wake.ts";
 
 /** What host.log calls each backend that refused the reviewer a place. */
@@ -297,6 +298,10 @@ async function hostRounds(setup: HostSetup, episode: Episode, lock: HostLock, lo
         return ended;
       },
     };
+    const hold = setup.round.config.keepAwake
+      ? await holdOffSleep({ platform: process.platform, pid: process.pid, environment: process.env, log: (line) => log(`round ${round.number}: ${line}`) })
+      : undefined;
+    // The hold ends with the round, after its result is recorded and its owners are noted.
     const end = await runRoundThen(
       roundSetup,
       async (conclusion, change): Promise<HostEnd | undefined> => {
@@ -328,7 +333,7 @@ async function hostRounds(setup: HostSetup, episode: Episode, lock: HostLock, lo
         await noteOwners(episode, written, log, read);
         return undefined;
       },
-    );
+    ).finally(() => hold?.release());
     if (end !== undefined) return end;
   }
 }
