@@ -37,7 +37,6 @@ import type { CleanClose, Rulings } from "../loop/episode-state.ts";
 import { updateState } from "../loop/state-update.ts";
 import { waitingNotes, type NoteFields } from "../sessions/notes.ts";
 import { squizStatus } from "../review/status.ts";
-import { closing, coreRefusal, startFakeCore, type FakeCore } from "../testing/fake-herdr-core.ts";
 import { standIn } from "../testing/stand-in.ts";
 import { githubVenue } from "../venues/github/venue.ts";
 import { openThread } from "../venues/local/record.ts";
@@ -677,21 +676,58 @@ test("a reviewer's pane Herdr refuses runs detached, and host.log keeps what Her
   assert.match(ran.log, /^.*round 1: Herdr refused the reviewer's pane: .*layout_apply_failed: the tab bar is full$/mu);
 });
 
-/** A fake herdr-core in a directory of its own, stopped and removed once the test ends. */
-async function fakeCore(t: TestContext, answers: Parameters<typeof startFakeCore>[1]): Promise<FakeCore> {
+/**
+ * A herdr-core that answers `terminal.run` with `run`, and answers a close as
+ * done: killed, removed, and then not there. Given `run: "runs"`, it runs the
+ * argv it is sent in a session of its own, as herdr-core would, and answers
+ * with that process as terminal t9. It records each request in `calls`.
+ */
+const FAKE_CORE = `
+const fs = require("node:fs");
+const { spawn } = require("node:child_process");
+const [socket, calls, run] = process.argv.slice(1);
+require("node:net").createServer((c) => {
+  let b = "";
+  c.on("data", (d) => {
+    b += d;
+    const n = b.indexOf("\\n");
+    if (n === -1) return;
+    const r = JSON.parse(b.slice(0, n));
+    fs.appendFileSync(calls, JSON.stringify({ method: r.method, params: r.params }) + "\\n");
+    const answer = (body) => c.end(JSON.stringify({ jsonrpc: "2.0", id: r.id, ...body }) + "\\n");
+    if (r.method === "terminal.run" && run === "runs") {
+      const child = spawn(r.params.argv[0], r.params.argv.slice(1), { cwd: r.params.cwd, env: r.params.env, detached: true, stdio: "ignore" });
+      child.unref();
+      answer({ result: { address: "t9", pid: child.pid, state: "live" } });
+    } else if (r.method === "terminal.run") answer(JSON.parse(run));
+    else if (r.method === "terminal.get") answer({ error: { code: -32000, message: "no terminal", data: { kind: "not_found" } } });
+    else answer({ result: { address: "t9", state: "finished" } });
+  });
+}).listen(socket);
+`;
+
+type Core = { readonly socket: string; readonly calls: () => readonly { readonly method: string; readonly params: Record<string, unknown> }[] };
+
+async function fakeCore(t: TestContext, run: string): Promise<Core> {
   const directory = mkdtempSync(join(tmpdir(), "sqhc-"));
-  const core = await startFakeCore(directory, answers);
+  const socket = join(directory, "core.sock");
+  const calls = join(directory, "calls");
+  const server = spawn(process.execPath, ["-e", FAKE_CORE, socket, calls, run], { stdio: "ignore" });
   t.after(() => {
-    core.stop();
+    server.kill();
     rmSync(directory, { recursive: true, force: true });
   });
-  return core;
+  for (let tries = 0; tries < 200 && !existsSync(socket); tries += 1) await new Promise((settle) => setTimeout(settle, 25));
+  return {
+    socket,
+    calls: () => (existsSync(calls) ? readFileSync(calls, "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line)) : []),
+  };
 }
 
 // The host's own environment names no terminal of herdr-core, as a round host's
 // does once it serves a state another trigger queued: the record is all it has.
 test("#998: a state queued from a herdr-core terminal has its reviewer started under that terminal, and status names it", async (t) => {
-  const core = await fakeCore(t, { "terminal.run": [{ runs: "t9" }], ...closing("t9") });
+  const core = await fakeCore(t, "runs");
   const ran = await host({
     records: (fixture) => [{ ...queued(fixture.head()), herdrCore: { terminal: "t3", socket: core.socket } }],
     reviewer: "sleep 1",
@@ -709,7 +745,7 @@ test("#998: a state queued from a herdr-core terminal has its reviewer started u
 });
 
 test("#998: a reviewer's terminal herdr-core refuses runs detached, and host.log keeps what herdr-core said", async (t) => {
-  const core = await fakeCore(t, { "terminal.run": [coreRefusal("not_found", 'no terminal "t3"')] });
+  const core = await fakeCore(t, JSON.stringify({ error: { code: -32000, message: 'no terminal "t3"', data: { kind: "not_found" } } }));
   const ran = await host({
     records: (fixture) => [{ ...queued(fixture.head()), herdrCore: { terminal: "t3", socket: core.socket } }],
     round: { sessionEnvironment: { PATH: process.env["PATH"] ?? "" } },

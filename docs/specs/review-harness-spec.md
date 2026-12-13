@@ -722,7 +722,7 @@ applies:
 
 | Where | How the round host starts it |
 |---|---|
-| herdr-core, where the trigger ran in one of its terminals | A terminal named `squiz-<number>-r<k>` under the coding agent's terminal, which the Herdr app lists beneath it in its agents list. It keeps running when the coding agent's program ends, types nothing into the coding agent, and shows working until the reviewer exits, when it leaves the list |
+| herdr-core, where the trigger ran in one of its terminals | A terminal named `squiz-<number>-r<k>` under the coding agent's terminal, which the Herdr app lists beneath it in its agents list. It keeps running when the coding agent's program ends, types nothing into the coding agent, and shows working while the reviewer runs. It leaves the agents list once the reviewer ends, and shows no done state |
 | Herdr, where `HERDR_SOCKET_PATH` is set | One `layout.apply` request on Herdr's socket opens an unfocused tab labelled `squiz-<number>-r<k>`, whose one pane runs the reviewer in the snapshot |
 | tmux, where `TMUX` is set | `tmux new-window -d -n squiz-41-r2 -c <snapshot> -- <program> <argument>…` |
 | Neither | Detached, as a child of the round host with no terminal, and a log holds its progress |

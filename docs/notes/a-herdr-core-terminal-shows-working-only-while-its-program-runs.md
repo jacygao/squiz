@@ -32,10 +32,9 @@ recheck-when: herdr-core changes how it reads OSC 7501, what status a finished t
 
 ## Needs your input
 
-- **Whether a finished reviewer should stay listed as done.** It could only by
-  keeping its terminal live after the reviewer ends, until squiz removes it,
-  which leaves one more entry per round in the agents list. I recommend not:
-  the old Herdr's tab also closes when the reviewer ends.
+Nothing. A finished reviewer leaves the agents list when it ends, as the old
+Herdr closes the reviewer's tab; keeping it listed as done would take a
+terminal kept live after the reviewer ends.
 
 ## Reference
 
