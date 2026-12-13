@@ -1985,6 +1985,49 @@ test("a round none of whose findings could be posted fails, and never closes as 
   assert.equal(ran.kinds.includes("summary"), false, "a summary was posted for a round that handed nothing over");
 });
 
+/** A defect in `src/cache.ts`, which the change does not touch, marked as there before it. */
+function predating(severity: Finding["severity"] = "high"): Finding {
+  return {
+    scope: "line",
+    file: "src/cache.ts",
+    line: 12,
+    severity,
+    headline: "The cache key ignores the locale",
+    reasoning: ["Two locales share one entry."],
+    suggestedFix: "Key on the locale too.",
+    preExisting: true,
+  };
+}
+
+const PREDATING_LINE = "`src/cache.ts:12` — The cache key ignores the locale (high)";
+
+test("#763: a round whose only finding is older than the change opens no thread, closes with nothing open, and its summary lists it at its severity", async () => {
+  const ran = await runInFixture({
+    answers: POSTING,
+    reviewer: reviews({ findings: [predating()] }),
+  });
+
+  assert.ok(ran.conclusion.outcome === "close", `concluded ${JSON.stringify(ran.conclusion)}`);
+  assert.equal(ran.conclusion.because, "nothing-open");
+  assert.deepEqual(ran.conclusion.posted, []);
+  assert.ok(!ran.kinds.includes("create"), "a defect older than the change opened a thread");
+  const body = summaryBody(ran);
+  assert.ok(body.includes(`**Needs a person**\n\nNothing needs a person.`), `the defect needs a person: ${body}`);
+  assert.ok(body.includes(`\n\n- ${PREDATING_LINE}\n\n**Rounds**`), `the summary does not list the defect: ${body}`);
+  assert.ok(!body.includes("**Notes**"), `the defect is in Notes: ${body}`);
+});
+
+test("#763: a round whose one finding of the change could not be posted fails, though it also found one older than the change", async () => {
+  const ran = await runInFixture({
+    answers: { prlist: PR_LIST, threads: listed([]), summary: SUMMARY_POSTED },
+    reviewer: reviews({ findings: [finding("The flag is never read"), predating()] }),
+  });
+
+  assert.ok(ran.conclusion.outcome === "failed", `the round concluded ${ran.conclusion.outcome}`);
+  assert.equal(ran.conclusion.reason, "round 1 found 1 finding and could not post it to PR #142");
+  assert.equal(ran.kinds.includes("summary"), false, "a summary was posted for a round that handed nothing over");
+});
+
 /**
  * A reviewer that the machine sleeps through for `sleptMs` once the round is
  * watching its bound, then runs on for `awakeMs` more, and returns `findings`.
@@ -2437,6 +2480,46 @@ test("#606: a failed round that closes the review names the finding no thread ho
     body.includes(`**Notes**\n\n- Raised in round 1 and not raised again: ${left}\n`),
     `the summary did not name the earlier finding: ${body}`,
   );
+});
+
+test("#763: a closing round lists a defect older than the change that an earlier round raised and it did not", async () => {
+  const state = JSON.parse(leftOnNoThread([])) as { records: Record<string, unknown>[] };
+  const [earlier] = state.records;
+  assert.ok(earlier !== undefined);
+  delete earlier["unthreaded"];
+  earlier["preExisting"] = [PREDATING_LINE];
+  const ran = await runInFixture({
+    config: { rounds: 2 },
+    stateSource: JSON.stringify(state),
+    answers: POSTING,
+    reviewer: reviews({}),
+  });
+
+  assert.ok(ran.conclusion.outcome === "close", `concluded ${JSON.stringify(ran.conclusion)}`);
+  const body = summaryBody(ran);
+  assert.match(body, /^\*\*Squiz review — 2 rounds, 1 finding\*\*/u);
+  assert.ok(
+    body.includes(`- Raised in round 1 and not raised again: ${PREDATING_LINE}\n\n**Rounds**`),
+    `the summary does not list the earlier round's defect: ${body}`,
+  );
+});
+
+test("#763: a defect older than the change that the closing round raised again is listed once, as the closing round's", async () => {
+  const state = JSON.parse(leftOnNoThread([])) as { records: Record<string, unknown>[] };
+  const [earlier] = state.records;
+  assert.ok(earlier !== undefined);
+  delete earlier["unthreaded"];
+  earlier["preExisting"] = [PREDATING_LINE];
+  const ran = await runInFixture({
+    config: { rounds: 2 },
+    stateSource: JSON.stringify(state),
+    answers: POSTING,
+    reviewer: reviews({ findings: [predating()] }),
+  });
+
+  const body = summaryBody(ran);
+  assert.match(body, /^\*\*Squiz review — 2 rounds, 1 finding\*\*/u);
+  assert.ok(body.includes(`\n\n- ${PREDATING_LINE}\n\n**Rounds**`), `the defect is not listed once, as the closing round's: ${body}`);
 });
 
 // The fixture's diff touches only `src/ui/card.ts`, so this finding has nowhere to hang a thread.

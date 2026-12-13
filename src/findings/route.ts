@@ -1,6 +1,9 @@
 /**
  * The router: where each finding's comment goes, a thread anchored to a changed
  * line, a thread on a file as a whole, or a line of text in the summary comment.
+ * A defect the reviewer marked as there before the change goes to the summary's
+ * own list, because a thread on it would hold the change open for something it
+ * did not do.
  *
  * The pull request is the whole record of a review, so a finding that routes
  * nowhere leaves no trace anywhere at all. A thread is worth more than a line of
@@ -89,7 +92,21 @@ export type UnplacedChangeRouting = {
   readonly unplacedAnchor?: never;
 };
 
+/**
+ * A finding the reviewer marked as there before the change, which the summary
+ * lists and no thread holds.
+ *
+ * `location` is `file:line` for a finding scoped to a line, the file alone for
+ * one scoped to a file, and `undefined` for one about the change as a whole.
+ */
+export type PreExistingRouting = {
+  readonly placement: "pre-existing";
+  readonly finding: Finding;
+  readonly location: string | undefined;
+};
+
 export type Routing =
+  | PreExistingRouting
   | InlineRouting
   | FileRouting
   | DegradedRouting
@@ -131,7 +148,11 @@ export function routeFindings(findings: readonly Finding[], diff: string): Route
     // Every throw is caught, not only `DiffParseError`. A round whose findings
     // never reach the pull request is the failure this must not have, and a
     // parser that threw something else still failed to read the diff.
-    return { routings: findings.map(noted), unreadableDiff: asError(error) };
+    // A diff that cannot be read cannot overrule the mark either.
+    return {
+      routings: findings.map((finding) => (finding.preExisting === true ? predating(finding) : noted(finding))),
+      unreadableDiff: asError(error),
+    };
   }
   // A file thread needs no line, so a deleted file and an unaltered rename hold
   // one too, though neither has a line to anchor to.
@@ -139,7 +160,14 @@ export function routeFindings(findings: readonly Finding[], diff: string): Route
   return { routings: findings.map((finding) => routeOne(finding, changed, named)) };
 }
 
-function routeOne(finding: Finding, changed: ChangedLines, named: readonly string[]): Routing {
+function routeOne(marked: Finding, changed: ChangedLines, named: readonly string[]): Routing {
+  // A line the change added is the change's, whatever the reviewer judged. The
+  // diff can check that much of the mark, and a defect of the change that the
+  // summary listed would hold nothing open.
+  const overruled = marked.preExisting === true && marked.scope === "line" && touchesLine(changed, marked.file, marked.line);
+  const finding = overruled ? unmarked(marked) : marked;
+  if (finding.preExisting === true) return predating(finding);
+
   if (finding.scope === "change") {
     if (named.includes(finding.file)) return { placement: "file", finding };
     // A finding about the change as a whole is about every file of it, so any
@@ -176,6 +204,16 @@ function routeOne(finding: Finding, changed: ChangedLines, named: readonly strin
 function noted(finding: Finding): UnplacedRouting | UnplacedChangeRouting {
   if (finding.scope === "change") return { placement: "noted", finding };
   return { placement: "noted", finding, unplacedAnchor: locationOf(finding) };
+}
+
+function predating(finding: Finding): PreExistingRouting {
+  return { placement: "pre-existing", finding, location: finding.scope === "change" ? undefined : locationOf(finding) };
+}
+
+/** `finding` as the change's own. */
+function unmarked<T extends Finding>(finding: T): T {
+  const { preExisting: _mark, ...rest } = finding;
+  return rest as T;
 }
 
 /** Where the finding said the defect is, as the text a comment carries. */

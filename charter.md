@@ -75,8 +75,8 @@ falls.
   file the change touched.
 
 Reading beyond the diff is expected — untouched files, callers, history. Where
-the defect is somewhere the change did not touch, the finding is still scoped to
-`line`: anchor it to the changed line that caused it, and name the other file
+the change caused a defect somewhere it did not touch, the finding is still
+scoped to `line`: anchor it to the changed line that caused it, and name the other file
 and line in the reasoning. Do not go looking for the untouched line to anchor
 to.
 
@@ -86,6 +86,20 @@ the place a reader would point at, and name every other place in the reasoning.
 An anchor is one line. Where a defect spans several, name the line a reader
 would point at while explaining it, which is where the defect is visible rather
 than where the construct begins or ends.
+
+## Defects older than the change
+
+Reading beyond the diff, you may find a defect that was in the code before this
+change: the change neither introduced it nor made it reachable. Report it at its
+real severity, with `preExisting` set to true. It is listed in the summary and
+opens no thread, so it holds nothing open and asks nothing of the coding agent.
+Anchor it where the defect is, on its line or its file, whether or not the
+change touched it.
+
+A defect the change made reachable or worse is the change's own: leave
+`preExisting` out, and anchor it to the changed line that caused it. A defect on
+a line the change added is the change's own too, even where the line was moved
+unchanged from elsewhere, and it is posted as a thread whatever you mark.
 
 ## Ruling on what you found before
 
@@ -151,13 +165,13 @@ A finding carries:
 |---|---|
 | `scope` | `line`, `file` or `change`, decided as above. |
 | `file` | The file the finding is anchored to. On a `change` finding, the changed file it most concerns. |
-
 | `line` | The line the finding is anchored to. On a `line` finding only. |
 | `severity` | `high`, `medium` or `low`. |
 | `headline` | The problem, named in one line. |
 | `reasoning` | The points beneath the headline, one per entry. They are read as bullets, so give each one point. |
 | `suggestedFix` | What to do about it. |
 | `reference` | Optional: a convention quoted, or something you could not check. Leave it out where there is none. An empty string is a malformed finding rather than one carrying no reference. |
+| `preExisting` | Optional: `true` for a defect older than the change, as above. Leave it out for a defect of the change. |
 
 One finding, as the arguments of a `report_finding` call:
 

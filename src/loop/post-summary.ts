@@ -70,6 +70,11 @@ export type EpisodeClose = {
    */
   readonly earlier: readonly string[];
   /**
+   * The lines of the defects older than the change that earlier rounds marked
+   * and this one did not raise again.
+   */
+  readonly earlierPreExisting: readonly string[];
+  /**
    * Which of the three reasons closed the episode. A failed round that closes it
    * spent the last of the round cap or the token bound, and names that bound.
    */
@@ -96,6 +101,7 @@ export function postEpisodeSummary(closing: EpisodeClose, venue: Venue, until: D
     threads: classifyAtClose(closing),
     findings: closing.findings,
     earlier: closing.earlier,
+    earlierPreExisting: closing.earlierPreExisting,
     unapplied: unappliedNotes(closing.handedOver, closing.verdicts),
     because: closing.because,
     ...(closing.failed === undefined ? {} : { failed: closing.failed }),

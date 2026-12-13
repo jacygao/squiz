@@ -108,14 +108,21 @@ function bodyOf(record: Readonly<Record<string, unknown>>): Reading<FindingBody>
   const suggestedFix = textOf(record["suggestedFix"]);
   if (suggestedFix === null) return { reason: "carries no suggested fix" };
 
+  const marked = record["preExisting"];
+  // Only true marks a finding. False and absent both mean the change's own.
+  if (marked !== undefined && typeof marked !== "boolean") {
+    return { reason: "carries preExisting that is neither true nor false" };
+  }
+  const preExisting = marked === true ? { preExisting: true as const } : {};
+
   const reference = record["reference"];
-  if (reference === undefined) return { value: { severity, headline, reasoning, suggestedFix } };
+  if (reference === undefined) return { value: { severity, headline, reasoning, suggestedFix, ...preExisting } };
   // A reference that is present and empty is a malformed finding rather than
   // one carrying none, which is what leaving the key out is for.
   if (reference === "") return { reason: "carries an empty reference" };
   const quoted = textOf(reference);
   if (quoted === null) return { reason: "carries a reference that is not text" };
-  return { value: { severity, headline, reasoning, suggestedFix, reference: quoted } };
+  return { value: { severity, headline, reasoning, suggestedFix, reference: quoted, ...preExisting } };
 }
 
 /** The bullets beneath the headline, or `null` where they are not a list of them. */

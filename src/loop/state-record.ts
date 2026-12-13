@@ -94,6 +94,12 @@ export type RoundReport = {
    * its summary instead, and carries none.
    */
   readonly unthreaded?: readonly string[];
+  /**
+   * The defects older than the change that a round which left the episode open
+   * found, as the summary lists each. A round that closed the episode put them in
+   * its summary instead, and carries none.
+   */
+  readonly preExisting?: readonly string[];
 };
 
 type Shared = StateKey & {
@@ -451,6 +457,10 @@ function reportFrom(entry: Record<string, unknown>): ReadReport {
   if (unthreaded !== undefined && !isLines(unthreaded)) {
     return { problem: `has "unthreaded" as ${render(unthreaded)} rather than an array of lines` };
   }
+  const preExisting = entry["preExisting"];
+  if (preExisting !== undefined && !isLines(preExisting)) {
+    return { problem: `has "preExisting" as ${render(preExisting)} rather than an array of lines` };
+  }
   const unposted = entry["unposted"];
   let unpostedRead: { failed: number; of: number } | undefined;
   if (unposted !== undefined) {
@@ -467,6 +477,7 @@ function reportFrom(entry: Record<string, unknown>): ReadReport {
       newFindings,
       ...(problems === undefined ? {} : { problems }),
       ...(unthreaded === undefined ? {} : { unthreaded }),
+      ...(preExisting === undefined ? {} : { preExisting }),
     },
   };
 }

@@ -73,6 +73,7 @@ const quiet: ClosedEpisode = {
   threads: [],
   findings: posted(),
   earlier: [],
+  earlierPreExisting: [],
   unapplied: [],
   because: "nothing-open",
   leftNotReviewed: null,
@@ -141,6 +142,7 @@ test("the episode renders as the specification shows", () => {
       ),
     ),
     earlier: [],
+    earlierPreExisting: [],
     unapplied: [],
     because: "nothing-open",
     leftNotReviewed: null,
@@ -306,6 +308,51 @@ test("an earlier round's findings no thread holds are counted and named in Notes
       "",
       "- `src/cache.ts:12` — The cache is never cleared (no thread could be opened for it)",
       "- About the change as a whole: The retry queue duplicates the scheduler (no thread could be opened for it)",
+    ].join("\n"),
+  );
+});
+
+/** A finding the reviewer marked as there before the change, as the summary carries it. */
+function predating(finding: Finding, location?: string): FindingOutcome {
+  return { outcome: "pre-existing", finding: { ...finding, preExisting: true }, location };
+}
+
+test("#763: defects older than the change are listed at their severity under their own heading, and neither need a person nor appear in Notes", () => {
+  const comment = renderSummary({
+    ...quiet,
+    threads: [thread("fixed", "src/ui/card.ts:88", "The flag is never read")],
+    findings: posted(
+      predating({ ...onLine("src/cache.ts", 12, "The cache key ignores the locale"), severity: "high" }, "src/cache.ts:12"),
+      predating({ ...onFile("src/retry.ts", "Nothing in this file is reached"), severity: "medium" }, "src/retry.ts"),
+      predating({ ...onTheChange("Two schedulers run side by side"), severity: "low" }),
+    ),
+    earlierPreExisting: ["Raised in round 1 and not raised again: `src/clock.ts:4` — The clock ignores daylight saving (medium)"],
+  });
+  assert.equal(
+    comment,
+    [
+      "**Squiz review — 1 round, 5 findings**",
+      "",
+      "Fixed 1 · Withdrawn 0 · Open 0 · Disputed 0",
+      "20,100 tokens over 1 round: 20,100 · $0.0061",
+      "Reviewed by `pi` on `openai/gpt-5-mini`",
+      "",
+      "**Needs a person**",
+      "",
+      "Nothing needs a person.",
+      "",
+      "**Existed before this change**",
+      "",
+      "The reviewer found these in code this change did not introduce. No thread was opened for them, and none holds the review open.",
+      "",
+      "- `src/cache.ts:12` — The cache key ignores the locale (high)",
+      "- `src/retry.ts` — Nothing in this file is reached (medium)",
+      "- About the code as a whole: Two schedulers run side by side (low)",
+      "- Raised in round 1 and not raised again: `src/clock.ts:4` — The clock ignores daylight saving (medium)",
+      "",
+      "**Rounds**",
+      "",
+      "- Round 1 at 3f9c2e0: found nothing new and ruled on nothing",
     ].join("\n"),
   );
 });

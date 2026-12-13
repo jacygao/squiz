@@ -24,7 +24,7 @@
 import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { unthreadedNotes } from "../loop/summary-body.ts";
+import { preExistingLines, unthreadedNotes } from "../loop/summary-body.ts";
 import type { Change, ReviewThread, Venue } from "../venues/venue.ts";
 import { unappliedRulings, unpostedReasons } from "../loop/verdicts.ts";
 import { startNextEpisode, type NextEpisode } from "../loop/archive.ts";
@@ -552,16 +552,19 @@ function reportOf(
   ];
   // Only a close that left threads open is printed with its bound.
   const bound = ended.outcome === "closed" && ended.record.result === "exited" && ended.record.exitStatus === 3 ? ended.because : undefined;
-  const outcomes = conclusion.findings.outcomes;
+  // A defect older than the change was never to be posted.
+  const outcomes = conclusion.findings.outcomes.filter((outcome) => outcome.outcome !== "pre-existing");
   const failed = outcomes.filter((outcome) => outcome.outcome === "failed").length;
   // A close names them in its summary. A round that left the episode open posts
   // none, so this record is where they are kept until the close reads them.
   const unthreaded = conclusion.outcome === "close" ? [] : unthreadedNotes(conclusion.findings);
+  const preExisting = conclusion.outcome === "close" ? [] : preExistingLines(conclusion.findings);
   return {
     newFindings: conclusion.posted.length,
     ...(failed === 0 ? {} : { unposted: { failed, of: outcomes.length } }),
     ...(problems.length === 0 ? {} : { problems }),
     ...(unthreaded.length === 0 ? {} : { unthreaded }),
+    ...(preExisting.length === 0 ? {} : { preExisting }),
     ...(bound === "round-cap" ? { closedAt: "round cap" } : bound === "token-bound" ? { closedAt: "token bound" } : {}),
   };
 }

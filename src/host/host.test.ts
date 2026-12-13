@@ -1378,6 +1378,84 @@ test("#606: a round that closes the episode records no finding no thread holds, 
   assert.equal(record.unthreaded, undefined);
 });
 
+/** A defect on a line of the tracked file the change did not touch, marked as there before the change. */
+function predating(headline: string): Finding {
+  return { scope: "line", file: TRACKED, line: 30, severity: "high", headline, reasoning: ["Two locales share one entry."], suggestedFix: "Key on the locale too.", preExisting: true };
+}
+
+test("#763: a round that leaves threads open records each defect older than the change, as the summary would list it, apart from the findings no thread holds", async () => {
+  const fake = fakeVenue({ openThread: () => ({ outcome: "failed", reason: "the venue would not take the thread" }) });
+  const ran = await host({
+    records: atHead,
+    findings: [[
+      finding("The name says nothing."),
+      { scope: "file", file: TRACKED, severity: "medium", headline: "The module has no test", reasoning: ["Nothing runs it."], suggestedFix: "Add one." },
+      predating("The cache key ignores the locale"),
+    ]],
+    round: { venue: fake.venue },
+  });
+
+  assert.equal(callsTo(fake.calls, "openThread").length + callsTo(fake.calls, "openFileThread").length, 2, "a defect older than the change was offered to the venue");
+  const [record] = recordsOf(ran.state);
+  assert.ok(record?.status === "reviewed" && record.result === "exited", `recorded as ${JSON.stringify(record)}`);
+  assert.equal(record.exitStatus, 2);
+  assert.equal(record.newFindings, 1);
+  assert.deepEqual(record.preExisting, ["`src/ui/card.ts:30` — The cache key ignores the locale (high)"]);
+  assert.deepEqual(record.unthreaded, ["`src/ui/card.ts:88` — The name says nothing. (raised, and its comment could not be posted)"]);
+  assert.deepEqual(record.unposted, { failed: 1, of: 2 }, "the defect older than the change was counted among the findings to post");
+});
+
+test("#763: a round under the GitHub venue whose only finding is older than the change opens no thread and closes with nothing open", async () => {
+  const ran = await host({ records: atHead, findings: [[predating("The cache key ignores the locale")]] });
+
+  assert.ok(!ran.kinds.includes("create"), "a defect older than the change opened a thread on GitHub");
+  assert.ok(ran.kinds.includes("summary"), "the close posted no summary");
+  const [record] = recordsOf(ran.state);
+  assert.ok(record?.status === "reviewed" && record.result === "exited", `recorded as ${JSON.stringify(record)}`);
+  assert.equal(record.exitStatus, 0);
+  assert.deepEqual(record.openThreads, []);
+  assert.equal(record.preExisting, undefined, "a round that closed the episode kept what its summary lists");
+});
+
+test("#763: a round under the local venue whose only finding is older than the change writes no thread, closes with nothing open, and lists it in summary.md", async () => {
+  let directory = "";
+  let threads = "";
+  let summary = "";
+  const ran = await host({
+    key: "local",
+    round: { venue: localVenue },
+    findings: [[predating("The cache key ignores the locale")]],
+    records: (fixture) => {
+      directory = fixture.episode.directory;
+      const worktree = join(directory, "..", "..");
+      assert.deepEqual(localVenue.recordStart(worktree, deadlineIn(30_000)), { outcome: "done" });
+      // The edit changes the file's size: one that keeps it, in the second git last
+      // indexed the file, can be read as no edit at all.
+      const committed = readFileSync(join(worktree, TRACKED), "utf8");
+      writeFileSync(join(worktree, TRACKED), committed.replace("// line 50\n", "// line 50 CHANGED\n"), "utf8");
+      const read = localVenue.readChange(worktree, null, deadlineIn(30_000));
+      assert.ok(read.outcome === "found", `the local venue read no change: ${JSON.stringify(read)}`);
+      return [queued(read.change.head, null, MAIN)];
+    },
+    // Read while the fixture is still on disk.
+    after: () => {
+      const at = (name: string): string => (existsSync(join(directory, name)) ? readFileSync(join(directory, name), "utf8") : "");
+      threads = at("threads.json");
+      summary = at("summary.md");
+    },
+  });
+
+  const [record] = recordsOf(ran.state);
+  assert.ok(record?.status === "reviewed" && record.result === "exited", `recorded as ${JSON.stringify(record)}`);
+  assert.equal(record.exitStatus, 0);
+  assert.deepEqual(record.openThreads, []);
+  assert.doesNotMatch(threads, /locale/u, "a defect older than the change was written to threads.json");
+  assert.ok(
+    summary.includes("**Existed before this change**") && summary.includes("- `src/ui/card.ts:30` — The cache key ignores the locale (high)"),
+    `summary.md does not list the defect: ${summary}`,
+  );
+});
+
 test("a round that closes at the cap with a thread open records the cap as what closed it", async () => {
   const ran = await host({ records: atHead, config: { rounds: 1 }, findings: [[finding("The name says nothing.")]] });
 

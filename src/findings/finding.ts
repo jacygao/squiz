@@ -34,6 +34,12 @@ type Body = {
    * carrying none.
    */
   readonly reference?: string;
+  /**
+   * Present where the reviewer judged the defect was there before the change,
+   * which sends it to the summary rather than to a thread. A finding without it
+   * is the change's own.
+   */
+  readonly preExisting?: true;
 };
 
 /** A finding anchored to a line the change touched, which becomes a thread. */

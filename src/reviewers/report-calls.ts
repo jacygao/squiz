@@ -84,7 +84,8 @@ const findingParameters = {
     },
     line: {
       type: "integer",
-      description: "The line the finding is anchored to, which the change must have touched. On a line finding only.",
+      description:
+        "The line the finding is anchored to, which the change must have touched, except on a finding marked preExisting, which names the line the defect is on. On a line finding only.",
     },
     severity: { type: "string", enum: ["high", "medium", "low"] },
     headline: { type: "string", description: "The problem, named in one line." },
@@ -98,6 +99,11 @@ const findingParameters = {
       type: "string",
       description:
         "Optional: a convention quoted, or something you could not check. Leave it out where there is none.",
+    },
+    preExisting: {
+      type: "boolean",
+      description:
+        "Optional: true where the defect was in the code before this change, and the change neither introduced it nor made it reachable. It is reported in the summary rather than as a thread. Leave it out for a defect of the change.",
     },
   },
   required: ["scope", "severity", "headline", "reasoning", "suggestedFix"],

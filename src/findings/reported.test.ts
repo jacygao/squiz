@@ -125,6 +125,18 @@ test("a scope outside the three is caught", () => {
   assert.match(refusalOf(readFinding(unknown)), /names no scope of line, file or change/);
 });
 
+test("#763: a finding marked as there before the change carries the mark, whatever its scope", () => {
+  for (const finding of [lineFinding, fileFinding, changeFinding]) {
+    const marked = { ...finding, preExisting: true };
+    assert.deepEqual(valueOf(readFinding(marked)), marked);
+  }
+});
+
+test("#763: a mark that is not true or false is refused rather than guessed at", () => {
+  const mistyped = { ...lineFinding, preExisting: "yes" };
+  assert.match(refusalOf(readFinding(mistyped)), /carries preExisting that is neither true nor false/);
+});
+
 test("a verdict reads as the thread it names and the ruling it gives", () => {
   const ruling = { thread: "PRRT_kwDOAbc123", verdict: "fixed" };
   assert.deepEqual(valueOf(readVerdict(ruling)), ruling);

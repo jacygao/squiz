@@ -312,6 +312,46 @@ test("no finding is dropped: the count out is the count in", () => {
   );
 });
 
+/** `finding`, marked as there before the change. */
+function predating<T extends Finding>(finding: T): T {
+  return { ...finding, preExisting: true };
+}
+
+test("#763: a finding marked as there before the change routes to the summary with its location, whatever its scope and wherever it is", () => {
+  const findings: readonly Finding[] = [
+    predating(onAContextLine),
+    predating(inAnUntouchedFile),
+    predating(aboutAChangedFile),
+    predating(aboutAnUntouchedFile),
+    predating(aboutTheChange),
+  ];
+  const routed = routeFindings(findings, cardDiff);
+
+  assert.deepEqual(
+    routed.routings.map((routing) => [routing.placement, routing.placement === "pre-existing" ? routing.location : null]),
+    [
+      ["pre-existing", "src/ui/card.ts:85"],
+      ["pre-existing", "src/sync/queue.ts:134"],
+      ["pre-existing", "src/ui/card.ts"],
+      ["pre-existing", "src/sync/queue.ts"],
+      ["pre-existing", undefined],
+    ],
+  );
+  assert.deepEqual(routed.routings.map((routing) => routing.finding), findings);
+});
+
+test("#763: a finding marked as there before the change, on a line the change added, is the change's own and routes inline without the mark", () => {
+  const routing = inlineOnly(routeFindings([predating(onAChangedLine)], cardDiff));
+
+  assert.deepEqual(routing.finding, onAChangedLine);
+});
+
+test("#763: an unreadable diff leaves a finding marked as there before the change in the summary, rather than in Notes", () => {
+  const routed = routeFindings([predating(onAChangedLine), onAContextLine], cutOffDiff);
+
+  assert.deepEqual(placements(routed), ["pre-existing", "noted"]);
+});
+
 test("an empty batch routes to an empty batch rather than to nothing", () => {
   const routed = routeFindings([], cardDiff);
   assert.deepEqual(routed.routings, []);
