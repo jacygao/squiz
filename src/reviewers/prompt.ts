@@ -96,12 +96,14 @@ function criteriaSections(issues: readonly ClosingIssue[]): readonly string[] {
 function criteriaSection(issue: ClosingIssue): readonly string[] {
   const said = `${issue.reference}, ${issue.title}:`;
   if (issue.criteria.length <= MOST_CHARACTERS) return [said, block(issue.criteria, "")];
-  const bounded = issue.criteria.slice(0, MOST_CHARACTERS);
-  const lastLine = bounded.lastIndexOf("\n");
+  const most = MOST_CHARACTERS.toLocaleString("en-US");
+  const lastLine = issue.criteria.slice(0, MOST_CHARACTERS).lastIndexOf("\n");
+  // Part of a line can drop the qualification that ends it, so a line is carried whole or not at all.
+  if (lastLine <= 0) return [said, `The section's first line runs past ${most} characters, so none of the section is in this prompt.`];
   return [
     said,
-    block(lastLine > 0 ? bounded.slice(0, lastLine) : bounded, ""),
-    `The section is cut here, at ${MOST_CHARACTERS.toLocaleString("en-US")} characters, and the rest of it is not in this prompt.`,
+    block(issue.criteria.slice(0, lastLine), ""),
+    `The section is cut here, at ${most} characters, and the rest of it is not in this prompt.`,
   ];
 }
 

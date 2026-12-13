@@ -57,33 +57,72 @@ export function readClosingIssues(pullRequest: string, call: GhCall): ClosingIss
 /**
  * The text under the body's first `Acceptance criteria` heading, up to the next
  * heading of its level or above, or `null` where there is no such heading or
- * nothing under it. A `#` line inside a fenced block is the block's text, not a
- * heading.
+ * nothing under it.
+ *
+ * A heading is a `#` line, or a line of text underlined with `=` or `-`. A `#`
+ * line inside a fenced block is the block's text, and so is a rule under a list
+ * item or after a blank line, which underlines nothing.
  */
 function acceptanceCriteria(body: string): string | null {
   const lines = body.replaceAll("\r\n", "\n").split("\n");
   let level = 0;
   let fence: string | null = null;
+  // What the last line began, which decides whether a rule under it underlines a heading.
+  let paragraph: "none" | "text" | "list" = "none";
   const section: string[] = [];
-  for (const line of lines) {
-    const fenced = /^\s{0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
-    if (fenced !== undefined && (fence === null || (fenced[0] === fence[0] && fenced.length >= fence.length))) {
-      fence = fence === null ? fenced : null;
-    } else if (fence === null) {
-      const heading = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/u.exec(line);
-      if (heading !== null) {
-        const depth = (heading[1] ?? "").length;
-        if (level > 0 && depth <= level) break;
-        if (level === 0) {
-          if (/^acceptance criteria:?$/iu.test(heading[2] ?? "")) level = depth;
-          continue;
-        }
-      }
+  for (const [at, line] of lines.entries()) {
+    if (fence !== null) {
+      if (closesFence(line, fence)) fence = null;
+      if (level > 0) section.push(line);
+      continue;
     }
-    if (level > 0) section.push(line);
+    const opened = /^\s{0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
+    if (opened !== undefined) {
+      fence = opened;
+      paragraph = "none";
+      if (level > 0) section.push(line);
+      continue;
+    }
+    const heading = atxHeading(line) ?? (paragraph === "text" ? underlined(line, lines[at - 1] ?? "") : null);
+    if (heading === null) {
+      paragraph = line.trim() === "" ? "none" : /^\s{0,3}([-*+]|\d{1,9}[.)])(\s|$)/u.test(line) ? "list" : paragraph === "list" ? "list" : "text";
+      if (level > 0) section.push(line);
+      continue;
+    }
+    paragraph = "none";
+    if (level === 0) {
+      if (/^acceptance criteria:?$/iu.test(heading.text)) level = heading.depth;
+    } else if (heading.depth > level) {
+      section.push(line);
+    } else {
+      // An underlined heading's text is the line before, which the section took as text.
+      if (heading.underlined) section.pop();
+      break;
+    }
   }
   const criteria = section.join("\n").trim();
   return criteria === "" ? null : criteria;
+}
+
+type Heading = { readonly depth: number; readonly text: string; readonly underlined: boolean };
+
+function atxHeading(line: string): Heading | null {
+  const heading = /^\s{0,3}(#{1,6})(?:\s+(.*?))?\s*(?:\s#+)?\s*$/u.exec(line);
+  if (heading === null) return null;
+  return { depth: (heading[1] ?? "").length, text: heading[2] ?? "", underlined: false };
+}
+
+/** The heading `line` makes of the text line `above` it, where `line` is a rule of `=` or `-`. */
+function underlined(line: string, above: string): Heading | null {
+  const rule = /^\s{0,3}(=+|-+)\s*$/u.exec(line)?.[1];
+  if (rule === undefined) return null;
+  return { depth: rule.startsWith("=") ? 1 : 2, text: above.trim(), underlined: true };
+}
+
+/** Whether `line` closes the block `fence` opened: the same marker, at least as long, and nothing after it. */
+function closesFence(line: string, fence: string): boolean {
+  const marker = /^\s{0,3}(`{3,}|~{3,})\s*$/u.exec(line)?.[1];
+  return marker !== undefined && marker[0] === fence[0] && marker.length >= fence.length;
 }
 
 function field(value: unknown, name: string): unknown {

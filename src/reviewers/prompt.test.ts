@@ -363,6 +363,17 @@ test("a section past 4,000 characters is cut after its last whole line inside th
   );
 });
 
+test("a section whose first line alone runs past 4,000 characters is not handed in part", () => {
+  const long: ClosingIssue = { ...placement, criteria: `- [ ] ${"x".repeat(4_100)}\n- [ ] Short.` };
+
+  const composed = round([], { criteria: [long] });
+
+  assert.ok(
+    composed.endsWith("#41, Clamp the card after it expands:\n\nThe section's first line runs past 4,000 characters, so none of the section is in this prompt."),
+    composed.slice(-300),
+  );
+});
+
 test("no more than five issues' criteria are handed, in the order the issues came", () => {
   const issues = Array.from({ length: 7 }, (_, at) => ({ ...placement, reference: `#${at + 1}` }));
 

@@ -688,6 +688,44 @@ test("closingIssues reads the section to the next heading of its level or above,
   });
 });
 
+test("closingIssues reads a section under an underlined heading, and ends one at an underlined heading of its level", async () => {
+  await withRepository(async (worktree) => {
+    const opened = "Purpose\n=======\n\nWhy.\n\nAcceptance criteria\n-------------------\n\n- [ ] It works.\n\nReference\n---\n\nWhere.";
+    const closed = "## Acceptance criteria\n\n- [ ] It works.\n\nBackground\n---\n\nUnrelated text.";
+    await withFakeGh([pullRequestRow(), closing([issue(1, opened), issue(2, closed)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, {
+        outcome: "read",
+        issues: [
+          { reference: "#1", title: "Issue 1", criteria: "- [ ] It works." },
+          { reference: "#2", title: "Issue 2", criteria: "- [ ] It works." },
+        ],
+      });
+    });
+  });
+});
+
+// A rule under a list or after a blank line is a thematic break, and the section goes on past it.
+test("closingIssues reads past a rule that underlines no heading", async () => {
+  await withRepository(async (worktree) => {
+    const body = "## Acceptance criteria\n\n- [ ] One.\n---\n- [ ] Two.\n\n---\n\n- [ ] Three.";
+    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] One.\n---\n- [ ] Two.\n\n---\n\n- [ ] Three." }] });
+    });
+  });
+});
+
+test("closingIssues does not close a fence on a line that opens one with an info string", async () => {
+  await withRepository(async (worktree) => {
+    const body = "## Example\n\n~~~\n~~~markdown\n## Acceptance criteria\n- [ ] Example only.\n~~~\n\n## Acceptance criteria\n\n- [ ] The real one.";
+    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] The real one." }] });
+    });
+  });
+});
+
 test("closingIssues fails, with the reason, where GitHub could not be asked or refused part of the answer", async () => {
   await withRepository(async (worktree) => {
     await withFakeGh([pullRequestRow(), { stderr: "connection reset\n", status: 1 }], () => {
