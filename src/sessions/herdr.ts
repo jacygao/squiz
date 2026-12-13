@@ -65,9 +65,9 @@ export function insideHerdr(environment: HerdrEnvironment): boolean {
   return (environment["HERDR_SOCKET_PATH"] ?? "") !== "";
 }
 
-/** Whether `id` has the shape of a Herdr workspace id, such as `w2`. */
+/** Whether `id` has the shape of a Herdr workspace id, such as `w2` or `wD`. */
 export function isHerdrWorkspace(id: string): boolean {
-  return /^w[1-9][0-9]{0,8}$/u.test(id);
+  return /^w[0-9A-Za-z]{1,9}$/u.test(id);
 }
 
 /**

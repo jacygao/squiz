@@ -599,25 +599,27 @@ test("a posting time the state file refuses is reported in host.log, and the rou
   assert.match(ran.log, /^.*round 1: its posting time could not be written: .*state\.json could not be written: .*$/mu);
 });
 
-test("the reviewer's tab opens in the Herdr workspace the state's record names", async () => {
-  const workspaces: (string | undefined)[] = [];
-  const ran = await host({
-    records: (fixture) => [{ ...queued(fixture.head()), herdrWorkspace: "w7" }],
-    round: {
-      sessionEnvironment: { HERDR_SOCKET_PATH: "/nowhere/herdr.sock" },
-      sessionBackends: {
-        herdr: (command) => {
-          workspaces.push(command.workspace);
-          return { outcome: "refused", reason: "a stand-in for Herdr" };
+for (const workspace of ["w7", "wD"]) {
+  test(`the reviewer's tab opens in the Herdr workspace the state's record names, here ${workspace} (#984)`, async () => {
+    const workspaces: (string | undefined)[] = [];
+    const ran = await host({
+      records: (fixture) => [{ ...queued(fixture.head()), herdrWorkspace: workspace }],
+      round: {
+        sessionEnvironment: { HERDR_SOCKET_PATH: "/nowhere/herdr.sock" },
+        sessionBackends: {
+          herdr: (command) => {
+            workspaces.push(command.workspace);
+            return { outcome: "refused", reason: "a stand-in for Herdr" };
+          },
+          tmux: () => ({ outcome: "refused", reason: "not asked" }),
+          child: startChild,
         },
-        tmux: () => ({ outcome: "refused", reason: "not asked" }),
-        child: startChild,
       },
-    },
-  });
+    });
 
-  assert.deepEqual(workspaces, ["w7"], `the log says:\n${ran.log}`);
-});
+    assert.deepEqual(workspaces, [workspace], `the log says:\n${ran.log}`);
+  });
+}
 
 const tmuxInstalled = spawnSync("tmux", ["-V"], { stdio: "ignore" }).status === 0;
 

@@ -200,8 +200,10 @@ const malformed: readonly [string, unknown][] = [
   ["an owner whose socket is not a string", { head, activity: null, status: "queued", owner: { sessionId: "s", messagingSocket: 3 } }],
   ["an empty Herdr workspace", { head, activity: null, status: "queued", herdrWorkspace: "" }],
   ["a numeric Herdr workspace", { head, activity: null, status: "queued", herdrWorkspace: 2 }],
-  // The round host puts it on a herdr command line, where this would be read as a flag.
+  // The round host sends it to Herdr as the workspace to open the reviewer's tab in.
   ["a Herdr workspace that is not Herdr's shape", { head, activity: null, status: "queued", herdrWorkspace: "--focus" }],
+  ["a Herdr workspace naming a pane", { head, activity: null, status: "queued", herdrWorkspace: "w1:p2" }],
+  ["a Herdr workspace longer than Herdr's ids", { head, activity: null, status: "queued", herdrWorkspace: "w1234567890" }],
   ["a reviewing record with no host", { head, activity: null, status: "reviewing", round: { number: 1 } }],
   ["a host with no start time", { head, activity: null, status: "reviewing", host: { pid: 4012 }, round: { number: 1 } }],
   ["a host whose pid is zero", { head, activity: null, status: "reviewing", host: { pid: 0, startedAt: 1 }, round: { number: 1 } }],
@@ -297,6 +299,11 @@ const malformed: readonly [string, unknown][] = [
   ["a failed round's close with no open threads listed", { head, activity: null, status: "failed", reason: "r", ownerNoted: false, closed: { exitStatus: 3, closedAt: "round cap" } }],
   ["a failed round's close whose problems are not strings", { head, activity: null, status: "failed", reason: "r", ownerNoted: false, closed: { exitStatus: 3, openThreads: [], closedAt: "round cap", problems: [1] } }],
 ];
+
+test("#984: a queued record naming a Herdr workspace past w9, such as wD, reads back as it was written", () => {
+  const record: StateRecord = { head, activity: null, status: "queued", herdrWorkspace: "wD" };
+  assert.deepEqual(recordFrom(JSON.parse(JSON.stringify(record))), { record });
+});
 
 for (const [what, entry] of malformed) {
   test(`${what} does not read as a record`, () => {
