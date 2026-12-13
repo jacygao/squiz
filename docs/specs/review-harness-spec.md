@@ -32,6 +32,7 @@ Squiz does all of this through `gh`:
 - Read a pull request: its description, its base and head refs, and the commit
   each names
 - List its review threads, and whether each one is resolved
+- Read the issues it closes
 - Post a review comment anchored to a file and a line, or to a file with no line
 - Reply inside a review thread
 - Resolve a review thread, and re-open one
@@ -468,11 +469,11 @@ The commands name a change from its key:
 ### The GitHub venue
 
 **The GitHub venue's change is the pull request, and it is the only venue that
-runs `gh`.** The base, the head and the description come from the pull request,
-and the run's prompt never stands in for the description. Threads, replies,
-resolves and re-opens are review threads on the pull request, with `PRRT_` ids,
-listed in the order each was opened. Whether a thread is outdated, and who wrote
-a comment, are what GitHub reports.
+runs `gh`.** The base, the head, the description and the issues it closes come
+from the pull request, and the run's prompt never stands in for the description.
+Threads, replies, resolves and re-opens are review threads on the pull request,
+with `PRRT_` ids, listed in the order each was opened. Whether a thread is
+outdated, and who wrote a comment, are what GitHub reports.
 
 Where `squiz review` is given a number and the pull request checked out has
 another, there is nothing to review, and it exits 1.
@@ -669,12 +670,13 @@ finish reach squiz through three calls, `report_finding`, `report_verdict` and
 ### Invocation
 
 **Each round starts one fresh reviewer session.** It holds no state between
-rounds, and it never edits the code under review. It is handed six things:
+rounds, and it never edits the code under review. It is handed seven things:
 
 | | |
 |---|---|
 | **A working directory** | The round's snapshot of the head commit (The snapshot, below). |
 | **The change** | Its name, `PR #41` or `the working tree`, the short sha of the base, its description, the files it touches, and the threads the reviewer opened on it, each with its replies and whether it is resolved. |
+| **The issues it closes** | The body of each issue the pull request closes, bounded as the prompt below sets out. |
 | **The charter** | The standing rules for a review. It ships with squiz and is the same every round. |
 | **The project's instructions** | The snapshot's `AGENTS.md` and `CLAUDE.md`, after the charter (below). |
 | **A thinking level** | `thinking` from `.squiz.json` (§ 10 Configuration), set on every run, so it never comes from the CLI's own configuration. |
@@ -684,7 +686,8 @@ rounds, and it never edits the code under review. It is handed six things:
 the description come a `## History` section, which points the reviewer to the
 history tools, and a `## Changes` section, which lists the changed files one a
 line as `git_diff` lists them: the status, the path, `old -> new` for a rename,
-and `+N -M`, or `binary` for a binary file. The threads come last:
+and `+N -M`, or `binary` for a binary file. The issues it closes follow, and
+the threads come last:
 
 ````markdown
 # Review PR #41
@@ -708,6 +711,18 @@ D  docs/specs/review-harness-spec.md  -3899
 R  src/old.ts -> src/new.ts           +1 -1
 ```
 
+## Issues this change closes
+
+This change closes these issues, each as its author wrote it.
+
+#40, Clamp the card after it expands:
+
+```
+## Acceptance criteria
+
+- [ ] The card stays on screen at 150% zoom.
+```
+
 ## Threads already on this change
 
 …
@@ -727,6 +742,17 @@ charter, `AGENTS.md` first:
 
 A file that is there and not handed is named, with why, in its place. Where the
 snapshot holds neither, the charter is handed alone.
+
+**Each issue the pull request closes is handed whole**, as it reads when the
+round starts. An issue in another repository is named `owner/repo#7`. The prompt
+carries at most five issues and 4,000 characters of each body, cut after a whole
+line, and says where it cut one. A pull request that closes no issue with a
+body, or whose issues squiz cannot read, gets no `## Issues this change closes`
+section, and the round still reviews. The local venue closes no issue, whatever
+its description says.
+
+**A criterion in an issue's `Acceptance criteria` section that the change leaves
+unmet is a finding unless the description says it is unmet and gives a reason.**
 
 ### The reviewer session
 

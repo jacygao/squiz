@@ -60,6 +60,8 @@ export const localVenue: Venue = {
     if (typeof root !== "string") return root;
     return listThreads(localDirectory(root));
   },
+  // A working tree closes no issue, whatever its description says.
+  closingIssues: () => ({ outcome: "read", issues: [] }),
   openThread(change, anchor, body, until) {
     const root = worktreeOf(change, until);
     if (typeof root !== "string") return root;

@@ -2165,6 +2165,7 @@ function fakeVenue(failing: Partial<Venue> = {}): { readonly venue: Venue; reado
     changeEnded: () => ({ outcome: "open" }),
     provideCommits: () => ({ outcome: "ready", alternates: [] }),
     listThreads: () => ({ outcome: "listed", threads: [EARLIER_THREAD] }),
+    closingIssues: () => ({ outcome: "read", issues: [] }),
     openThread: posted,
     openFileThread: posted,
     reply: () => ({ outcome: "acted" }),

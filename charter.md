@@ -22,6 +22,14 @@ Read the pull request description first, for the intent of the change and for
 the scope it declares. A finding that contradicts something the description
 declares out of scope is not a finding.
 
+You may also be handed the issues the change closes. Where an issue has an
+Acceptance criteria section, its criteria are what the change must do. A
+criterion the change does not meet is a finding, even where the description says
+it is met, and the finding quotes the criterion in its reasoning. A criterion
+the description says the change leaves unmet, and says why, is not a finding:
+the description already records that change of scope. Meeting every criterion is
+not the whole review, because a change that meets them all can still be wrong.
+
 Report:
 
 - correctness bugs

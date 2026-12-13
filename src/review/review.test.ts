@@ -198,6 +198,7 @@ function venueListing(listThreads: Venue["listThreads"]): Venue {
     changeEnded: unreached,
     provideCommits: unreached,
     listThreads,
+    closingIssues: unreached,
     openThread: unreached,
     openFileThread: unreached,
     reply: unreached,

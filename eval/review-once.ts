@@ -10,7 +10,8 @@
  * change's head made as a round makes it, handed the list of the files the
  * change touches, its description and no threads. `MEASURE_PROMPT=tool` leaves
  * the list out, so the reviewer finds the files through `git_diff` alone.
- * `MEASURE_PROMPT=intent` appends the case's acceptance criteria. The model is handed to the round directly, as the
+ * `MEASURE_PROMPT=intent` hands the case's acceptance criteria over as the body
+ * of the issue the change closes, as a round hands over a pull request's. The model is handed to the round directly, as the
  * round host hands it over, so nothing here reads `.squiz.json`.
  *
  * The reviewer's CLI must be on `PATH` and signed in, and each run spends real
@@ -40,7 +41,6 @@ import { runRound } from "../src/reviewers/round.ts";
 import { addSnapshot, removeSnapshot } from "../src/worktree/snapshot.ts";
 import { prepareCase } from "./case-repository.ts";
 import { cases } from "./cases.ts";
-import { withCriteria } from "./criteria.ts";
 import { shimScript } from "./shim.ts";
 import { summarise, type Run } from "./summary.ts";
 
@@ -134,10 +134,13 @@ if (listed.failed) {
   console.error(listed.text);
   process.exit(1);
 }
-const composed = composePrompt({ change, changes: listed.text, threads: [] });
 const variant = process.env["MEASURE_PROMPT"];
-const prompt =
-  variant === "tool" ? withoutTheList(composed) : variant === "intent" ? withCriteria(composed, measured.criteria) : composed;
+// A case keeps its criteria without the issue's number, title or other text, so the issue is named by
+// what it is and its body is the criteria under their heading.
+const body = ["## Acceptance criteria", "", ...measured.criteria.map((criterion) => `- ${criterion}`)].join("\n");
+const issue = { reference: "The issue", title: "the one this change closes", body };
+const composed = composePrompt({ change, changes: listed.text, threads: [], closingIssues: variant === "intent" ? [issue] : [] });
+const prompt = variant === "tool" ? withoutTheList(composed) : composed;
 
 const started = Date.now();
 const round = await runRound(
