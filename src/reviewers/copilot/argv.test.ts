@@ -183,13 +183,14 @@ function standInTree(t: TestContext): { readonly tree: string; readonly bin: str
   const bin = join(root, "bin");
   mkdirSync(join(tree, ".squiz/7/rounds/1/session"), { recursive: true });
   mkdirSync(bin);
-  // Records its arguments, NUL-separated, writes a usage file of several lines
-  // where it was given one, and ends as STAND_IN_END says.
+  // Records its arguments, NUL-separated, and its stdin, writes a usage file of
+  // several lines where it was given one, and ends as STAND_IN_END says.
   writeFileSync(
     join(bin, "copilot"),
     [
       "#!/bin/sh",
       'printf "%s\\0" "$@" > "$STAND_IN_ARGS"',
+      'cat > "$STAND_IN_ARGS.stdin"',
       'printf "%s" "${COPILOT_GITHUB_TOKEN-unset}" > "$STAND_IN_ARGS.token"',
       'usage=""',
       'while [ $# -gt 0 ]; do [ "$1" = --usage-output-file ] && usage=$2; shift; done',
@@ -277,6 +278,44 @@ test("the prompt reaches Copilot byte for byte as one argument, and the MCP conf
   assert.equal(after(ran.args, "--usage-output-file"), join(tree, ".squiz/7/rounds/1/session/usage.json"));
   for (const flag of ["--no-auto-update", "--disable-client-telemetry"]) {
     assert.ok(ran.args?.includes(flag), `Copilot was not handed ${flag} (#797)`);
+  }
+});
+
+/** The prompt Copilot read: the argument after `-p`, or else its stdin, as Copilot takes it. */
+function promptRead(tree: string, args: readonly string[] | undefined): string {
+  assert.ok(args !== undefined, "copilot was never started");
+  const at = args.indexOf("-p");
+  return at === -1 ? readFileSync(join(tree, "args.stdin"), "utf8") : (args[at + 1] ?? "");
+}
+
+// Linux refuses an argument of 128 KiB or more, and macOS an argv and environment
+// of 1 MiB or more. The prompt is counted in bytes, so the multibyte one is
+// over Linux's limit with half as many characters.
+test("#926: a prompt over what one argument holds reaches Copilot byte for byte, with the round's other arguments", (t) => {
+  const prompts = {
+    "one byte under 128 KiB": "a".repeat(128 * 1024 - 2) + "\n",
+    "128 KiB": "a".repeat(128 * 1024 - 1) + "\n",
+    "128 KiB in two-byte characters": "ü".repeat(64 * 1024),
+    "over 1 MiB": AWKWARD_PROMPT.repeat(Math.ceil((1100 * 1024) / Buffer.byteLength(AWKWARD_PROMPT))),
+  };
+  for (const [size, prompt] of Object.entries(prompts)) {
+    const { tree, bin } = standInTree(t);
+    const line = argv({ ...invocation, prompt, directory: tree, sessionDirectory: join(tree, ".squiz/7/rounds/1/session"), promptFile: join(tree, ".squiz/7/rounds/1/prompt.md"), reportsFile: join(tree, ".squiz/7/rounds/1/reports.jsonl") });
+    writeFileSync(join(tree, ".squiz/7/rounds/1/prompt.md"), prompt);
+    writeFileSync(join(tree, ".squiz/7/rounds/1/reports.jsonl"), "");
+    const result = spawnSync(line.command, line.args, {
+      cwd: line.directory,
+      env: environmentFor(bin, tree, "0"),
+      stdio: ["ignore", "ignore", "pipe"],
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+    const ran = ranIn(tree, result.status);
+    assert.equal(ran.status, 0, `${size}: the script exited ${ran.status}, saying ${JSON.stringify(result.stderr)}`);
+    assert.ok(promptRead(tree, ran.args) === prompt, `${size}: the prompt Copilot read is not the file's bytes`);
+    assert.equal(after(ran.args, "--agent"), AGENT_NAME, size);
+    assert.equal(after(ran.args, "--additional-mcp-config"), line.args[2], size);
+    assert.deepEqual(JSON.parse(ran.reports), { type: "usage", usage: { totalNanoAiu: 5, modelMetrics: {} } }, size);
   }
 });
 

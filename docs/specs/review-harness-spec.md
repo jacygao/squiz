@@ -1004,6 +1004,9 @@ the round runs on whatever Copilot falls back to.
 **A Copilot run auto-updates nothing and sends no client telemetry**, so it
 reaches only Copilot's own host and its model's.
 
+**Copilot is handed the whole prompt, however long the description and the
+threads make it**, on Linux as on macOS.
+
 **A Copilot round's cost comes from its usage line**, and only where Copilot
 exited by itself, whatever its exit status, with token counts. It is never a
 floor:
