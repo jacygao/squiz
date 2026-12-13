@@ -30,7 +30,7 @@ import { latestActivity } from "../findings/activity.ts";
 import type { RuledAt } from "../findings/comment.ts";
 import { readThread } from "../findings/thread.ts";
 import type { ClosedBy } from "./failure-body.ts";
-import { notRaisedAgain, unappliedNotes, unpostedReplyNotes, unthreadedNotes } from "./summary-body.ts";
+import { notRaisedAgain, preExistingLines, unappliedNotes, unpostedReplyNotes, unthreadedNotes } from "./summary-body.ts";
 import type {
   Change,
   Posting as CommentPosting,
@@ -690,7 +690,8 @@ async function reviewOn(
   // A round that put none of its findings up has handed nothing over, so its
   // close would read as a review with nothing open. It fails instead, and the
   // episode stays open for a retry wherever the bounds leave a round for one.
-  const outcomes = account.findings.outcomes;
+  // A defect older than the change was never to be put up, so it is not counted.
+  const outcomes = account.findings.outcomes.filter((outcome) => outcome.outcome !== "pre-existing");
   if (outcomes.length > 0 && outcomes.every((outcome) => outcome.outcome === "failed")) {
     const them = outcomes.length === 1 ? "1 finding and could not post it" : `${outcomes.length} findings and could not post them`;
     return closing({
@@ -1230,6 +1231,7 @@ function closeAfterReview(
       findings: account.findings,
       // What this round raised again is its own, and listed with its findings.
       earlier: notRaisedAgain(state.records ?? [], unthreadedNotes(account.findings)),
+      earlierPreExisting: notRaisedAgain(state.records ?? [], preExistingLines(account.findings), "preExisting"),
       because,
       leftNotReviewed,
     },
@@ -1303,6 +1305,7 @@ function closeOnFailure(
         ...(state.rulings === undefined ? {} : { closedUnder: state.rulings }),
         findings: account.findings,
         earlier: notRaisedAgain(state.records ?? [], unthreadedNotes(account.findings)),
+        earlierPreExisting: notRaisedAgain(state.records ?? [], preExistingLines(account.findings), "preExisting"),
         because: by.bound,
         failed: true,
         leftNotReviewed,

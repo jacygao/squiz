@@ -224,6 +224,22 @@ test("a finding is in the report file before the reviewer is told it landed", as
   assert.equal(answer.text, `Reported: ${lineFinding.headline}`);
 });
 
+test("#763: a finding marked as there before the change is in the report file with its mark, under a schema that offers the mark", async (t) => {
+  const directory = scratch(t);
+  const reports = join(directory, "reports.jsonl");
+  const server = started(t, directory, { [REPORTS_VARIABLE]: reports });
+  const tools = resultOf(await server.request(1, "tools/list"))["tools"] as readonly Message[];
+  const reporting = tools.find((tool) => tool["name"] === REPORT_FINDING);
+  const properties = (reporting?.["inputSchema"] as { properties: Record<string, { type: string }> }).properties;
+  assert.equal(properties["preExisting"]?.type, "boolean", "the reviewer is offered no way to mark a defect older than the change");
+
+  const marked = { ...lineFinding, preExisting: true };
+  const answer = toolAnswer(await server.request(2, "tools/call", call(REPORT_FINDING, marked)));
+
+  assert.equal(answer.isError, false);
+  assert.deepEqual(linesIn(reports), [{ type: "report", call: REPORT_FINDING, value: marked }]);
+});
+
 const unconverted: readonly { readonly sent: string; readonly args: unknown; readonly reason: string }[] = [
   {
     sent: "a line written as a string",

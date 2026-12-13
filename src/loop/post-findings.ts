@@ -1,6 +1,7 @@
 /**
  * Posting a round's new findings: each one routed, then opened as the thread its
- * routing names, and left to the summary comment where no thread can hold it.
+ * routing names, and left to the summary comment where no thread can hold it or
+ * the defect was there before the change.
  *
  * Nothing here throws, and no finding is dropped. Exactly one outcome comes back
  * for every finding handed in, because a finding that reaches neither a thread
@@ -93,6 +94,17 @@ export type Noted = {
 };
 
 /**
+ * A finding the reviewer marked as there before the change, which the summary
+ * lists at its severity. Nothing is posted for it, and it holds nothing open.
+ */
+export type PreExisting = {
+  readonly outcome: "pre-existing";
+  readonly finding: Finding;
+  /** As `Noted` carries it. */
+  readonly location: string | undefined;
+};
+
+/**
  * A finding nothing on the pull request carries.
  *
  * Nothing is stored to retry it: a later round reads the same code and makes the
@@ -106,7 +118,7 @@ export type Failed = {
 };
 
 /** What became of one finding. Every finding has one, and none has two. */
-export type FindingOutcome = Threaded | Noted | Failed;
+export type FindingOutcome = Threaded | Noted | PreExisting | Failed;
 
 /** What became of a round's findings, and nothing about whether that went well. */
 export type PostedFindings = {
@@ -147,6 +159,8 @@ function post(routing: Routing, round: NewFindings, call: Sending): FindingOutco
       return onFile(routing, round, call);
     case "noted":
       return { outcome: "noted", finding: routing.finding, location: routing.unplacedAnchor };
+    case "pre-existing":
+      return { outcome: "pre-existing", finding: routing.finding, location: routing.location };
   }
 }
 

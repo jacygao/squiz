@@ -485,6 +485,16 @@ test("a finding the diff places nowhere is noted with where it said the defect i
   });
 });
 
+test("#763: a finding marked as there before the change opens no thread, and comes back for the summary with where it is", async () => {
+  await withFakeGh([], (gh) => {
+    const marked = { ...onAnUnchangedLine, preExisting: true as const };
+    const posted = post([marked]);
+
+    assert.equal(gh.calls(), 0, "a defect older than the change was posted to the pull request");
+    assert.deepEqual(posted.outcomes, [{ outcome: "pre-existing", finding: marked, location: "src/ui/card.ts:12" }]);
+  });
+});
+
 test("an anchor GitHub refuses is noted rather than failed, and nothing is posted again", async () => {
   await withFakeGh([anchorRefused("line")], (gh) => {
     const outcome = only(post([onAChangedLine]));

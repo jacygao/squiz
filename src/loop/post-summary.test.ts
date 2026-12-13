@@ -199,6 +199,7 @@ const closing: EpisodeClose = {
   },
   findings,
   earlier: [],
+  earlierPreExisting: [],
   because: "round-cap",
   leftNotReviewed: {
     bound: "round-cap",
@@ -243,6 +244,7 @@ test("the body posted is the body the composer wrote for the episode", async () 
         ],
         findings,
         earlier: carried.earlier,
+        earlierPreExisting: [],
         unapplied: [],
         because: "round-cap",
         leftNotReviewed: closing.leftNotReviewed,

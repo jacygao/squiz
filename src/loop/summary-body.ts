@@ -19,7 +19,7 @@ import type { ThreadStatus } from "../findings/status.ts";
 import { readThread } from "../findings/thread.ts";
 import { locationOf, type ClassifiedThread } from "./classify.ts";
 import { costOf, type RoundRecord, type RulingCounts } from "./episode-state.ts";
-import type { Failed, Noted, PostedFindings } from "./post-findings.ts";
+import type { Failed, Noted, PostedFindings, PreExisting } from "./post-findings.ts";
 import type { ClosingReason } from "./round-decision.ts";
 import { namedStates, type LeftNotReviewed, type StoppingBound } from "./round-end.ts";
 import { mutated, type AppliedVerdicts } from "./verdicts.ts";
@@ -44,6 +44,11 @@ export type ClosedEpisode = {
   readonly findings: PostedFindings;
   /** The Notes lines of the earlier rounds' findings that no thread holds. */
   readonly earlier: readonly string[];
+  /**
+   * The lines of the defects older than the change that earlier rounds marked
+   * and the last round did not, each saying which round raised it.
+   */
+  readonly earlierPreExisting: readonly string[];
   /** The Notes lines of the last round's rulings that could not be applied. */
   readonly unapplied: readonly string[];
   /**
@@ -90,17 +95,21 @@ const countedAs: Readonly<Record<ThreadStatus, string>> = {
 /**
  * The comment's body for `episode`, with no trailing newline.
  *
- * Four blocks: what was counted and spent, what needs a person, the rounds, and
- * Notes. The first two are always written, a review that found nothing
- * included. Notes is absent where there is nothing to report, and the rounds
- * where the episode ran none.
+ * Five blocks: what was counted and spent, what needs a person, the defects
+ * older than the change, the rounds, and Notes. The first two are always
+ * written, a review that found nothing included. Each of the others is absent
+ * where it would be empty.
  *
  * Nothing here throws and nothing is refused. Every episode composes.
  */
 export function renderSummary(episode: ClosedEpisode): string {
-  return [tally(episode), needsAPerson(episode.threads), ...roundsList(episode.rounds), ...notes(episode)].join(
-    "\n\n",
-  );
+  return [
+    tally(episode),
+    needsAPerson(episode.threads),
+    ...beforeTheChange(episode),
+    ...roundsList(episode.rounds),
+    ...notes(episode),
+  ].join("\n\n");
 }
 
 /**
@@ -147,15 +156,57 @@ function tally(episode: ClosedEpisode): string {
 }
 
 /**
- * How many findings the review raised: every thread of the episode, and every
- * finding no thread holds that Notes names.
+ * How many findings the review raised: every thread of the episode, every
+ * finding no thread holds that Notes names, and every defect older than the
+ * change that the comment lists.
  *
  * Larger than the status counts add to, because a finding no thread holds
- * is raised and carries no status. Every one of them is a line in Notes, so
- * nothing in the count is a finding the reader cannot see.
+ * is raised and carries no status. Every one of them is a line of the comment,
+ * so nothing in the count is a finding the reader cannot see.
  */
 function countRaised(episode: ClosedEpisode): number {
-  return episode.threads.length + episode.earlier.length + unthreaded(episode.findings).length;
+  return (
+    episode.threads.length +
+    episode.earlier.length +
+    unthreaded(episode.findings).length +
+    preExistingLines(episode.findings).length +
+    episode.earlierPreExisting.length
+  );
+}
+
+/**
+ * The defects the reviewer found in code the change did not introduce, or
+ * nothing where there are none.
+ *
+ * Listed apart from Needs a person and from Notes: none of them is the change's
+ * to settle, and a reader of either block would take it for one that is.
+ */
+function beforeTheChange(episode: ClosedEpisode): readonly string[] {
+  const lines = [...preExistingLines(episode.findings), ...episode.earlierPreExisting];
+  if (lines.length === 0) return [];
+  return [
+    [
+      "**Existed before this change**",
+      "The reviewer found these in code this change did not introduce. No thread was opened for them, and none holds the review open.",
+      lines.map((each) => `- ${each}`).join("\n"),
+    ].join("\n\n"),
+  ];
+}
+
+/**
+ * Each of `findings` the reviewer marked as there before the change, one line
+ * each and with no bullet: where it is, what it is, and its severity, in the
+ * order the findings were posted, which runs `high` first.
+ */
+export function preExistingLines(findings: PostedFindings): readonly string[] {
+  return findings.outcomes
+    .filter((outcome): outcome is PreExisting => outcome.outcome === "pre-existing")
+    .map((outcome) => {
+      const said = named(outcome.finding.headline);
+      const severity = ` (${outcome.finding.severity})`;
+      if (outcome.location === undefined) return `About the code as a whole: ${said}${severity}`;
+      return `\`${outcome.location}\` — ${said}${severity}`;
+    });
 }
 
 function howMany(threads: readonly ClassifiedThread[], status: string): number {
@@ -305,27 +356,37 @@ function cutShort(rounds: readonly RoundRecord[]): readonly string[] {
   );
 }
 
-/** The findings of the last round that no thread on the pull request holds. */
+/**
+ * The findings of the last round that no thread on the pull request holds and
+ * that are the change's own.
+ */
 function unthreaded(findings: PostedFindings): readonly (Noted | Failed)[] {
-  return findings.outcomes.filter((outcome) => outcome.outcome !== "threaded");
+  return findings.outcomes.filter(
+    (outcome): outcome is Noted | Failed => outcome.outcome === "noted" || outcome.outcome === "failed",
+  );
 }
 
 /**
- * The Notes lines of the findings no thread holds that a round of `records`
- * raised and none after it raised again, each from the latest round that raised
- * it, in the order those rounds ran. `again` is what a later round raised itself,
- * which Notes lists as that round's.
+ * The lines of the findings a round of `records` kept that none after it raised
+ * again, each from the latest round that raised it, in the order those rounds
+ * ran. `again` is what a later round raised itself, which the comment lists as
+ * that round's. `kept` names which of a record's lines to read: the findings no
+ * thread holds, or the defects older than the change.
  *
  * A round not raising a finding again does not say it was fixed, so each line
  * says only that.
  */
-export function notRaisedAgain(records: readonly StateRecord[], again: readonly string[]): readonly string[] {
+export function notRaisedAgain(
+  records: readonly StateRecord[],
+  again: readonly string[],
+  kept: "unthreaded" | "preExisting" = "unthreaded",
+): readonly string[] {
   const latest = new Map<string, number>();
   const reviewed = records
     .filter((record) => record.status === "reviewed")
     .toSorted((one, other) => one.round.number - other.round.number);
   for (const record of reviewed) {
-    for (const note of record.unthreaded ?? []) {
+    for (const note of record[kept] ?? []) {
       // Set again after a delete, so that the order is that of the latest round to raise it.
       latest.delete(note);
       latest.set(note, record.round.number);

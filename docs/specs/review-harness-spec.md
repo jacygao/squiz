@@ -1057,6 +1057,9 @@ on `SIGTERM` and `SIGHUP`.
 - `reasoning`: bullets, one point each.
 - `suggestedFix`: what to do about it.
 - `reference`: optional.
+- `preExisting`: optional, true where the defect was in the code before the
+  change, and the change neither introduced it nor made it reachable. A finding
+  without it is a finding of the change.
 
 | Severity | |
 |---|---|
@@ -1144,8 +1147,14 @@ height.
 | `file` | A thread on its file, with no line |
 | `change` | A thread on the changed file it names, with no line |
 
-A finding about code the change did not touch is anchored to the changed line
-that caused it, and its body names the affected file and line.
+A defect the change caused in code it did not touch is anchored to the changed
+line that caused it, and its body names the affected file and line.
+
+**A finding marked `preExisting` opens no thread.** It names the line or the file
+where the defect is, whether or not the change touched it, and the summary lists
+it (§ 6). It is never open: it changes no exit status, keeps no round going, and
+`squiz review` does not print it. A `line` finding marked `preExisting` whose line
+the change added is a finding of the change, and becomes a thread as any other.
 
 **A line anchor that cannot be placed is posted on its file**, with `file:line`
 in the text. A finding whose file the diff does not carry reaches no thread. The
@@ -1204,12 +1213,13 @@ before its last sentence, as "Squiz did not review 8d21a4f."
 
 ### What the comment carries
 
-Four blocks, in this order.
+Five blocks, in this order.
 
 1. **The counts, the spend and the reviewer.** Rounds run and findings raised,
    then how many findings ended `fixed`, `withdrawn`, `open` and `disputed`.
-   Findings raised counts every thread of the episode, and every finding no
-   thread holds that Notes lists. A finding no thread holds carries no status.
+   Findings raised counts every thread of the episode, every finding no thread
+   holds that Notes lists, and every defect Existed before this change lists. A
+   finding no thread holds carries no status.
    A thread is counted as the pull request shows it. One GitHub would not
    resolve counts as `open`, or `disputed` where the coding agent replied. One
    GitHub would not re-open counts as the `fixed` or `withdrawn` ruling that
@@ -1219,11 +1229,17 @@ Four blocks, in this order.
    headline and where it sits: `file:line` for a thread on a line, and the file
    alone for a thread on a file. Where there are none, the block says so in one
    line.
-3. **Rounds.** Each round in the order it ran, with the short commit it reviewed,
+3. **Existed before this change.** Every finding marked `preExisting` (§ 5 Pull
+   request comments), with where it is, its headline and its severity, the
+   closing round's first, `high` to `low`. One about the change as a whole reads
+   "About the code as a whole". One an earlier round raised and the closing
+   round did not raise again names the latest round that raised it, as Notes
+   does. A finding raised again is listed once.
+4. **Rounds.** Each round in the order it ran, with the short commit it reviewed,
    how many findings it raised, and the rulings it gave. A round that raised
    nothing and ruled on nothing reads
    `- Round 4 at 9a0b1c2: found nothing new and ruled on nothing`.
-4. **Notes.** What the threads do not show, one line each, in this order:
+5. **Notes.** What the threads do not show, one line each, in this order:
    - each finding no thread holds, the earlier rounds' first and then the closing
      round's;
    - each thread the closing round kept open whose reason could not be posted;
@@ -1279,7 +1295,7 @@ with different replies".
 ### The format
 
 ```markdown
-**Squiz review — 3 rounds, 10 findings**
+**Squiz review — 3 rounds, 12 findings**
 
 Fixed 2 · Withdrawn 1 · Open 4 · Disputed 1
 At least 48,200 tokens over 3 rounds: 20,100, at least 16,400, 11,700 · at least $0.0105 · at least 0.84 AI credits
@@ -1293,11 +1309,18 @@ Reviewed by `pi` on `openai/gpt-5-mini` in rounds 1 and 2, and by `copilot` on `
 - `src/queue.ts:140` — The cap is never read (open)
 - `src/queue.ts:88` — The retry limit is read before it is set (open)
 
+**Existed before this change**
+
+The reviewer found these in code this change did not introduce. No thread was opened for them, and none holds the review open.
+
+- `src/units.ts:12` — Distances are rounded before they are converted (high)
+- Raised in round 1 and not raised again: `src/clock.ts:4` — The clock ignores daylight saving (medium)
+
 **Rounds**
 
-- Round 1 at 3f9c2e0: raised 6 findings
+- Round 1 at 3f9c2e0: raised 7 findings
 - Round 2 at 1b86987: raised 2 findings, and ruled 2 fixed, 1 withdrawn and 2 open
-- Round 3 at 8d21a4f: raised 2 findings, and ruled 1 fixed and 2 open
+- Round 3 at 8d21a4f: raised 3 findings, and ruled 1 fixed and 2 open
 
 **Notes**
 
@@ -1311,8 +1334,8 @@ Reviewed by `pi` on `openai/gpt-5-mini` in rounds 1 and 2, and by `copilot` on `
 - The episode ended at its round cap rather than with nothing left open, and did not review 8d21a4f with different replies or 5e6f7a8
 ```
 
-Notes is left out where there is nothing to report, and Rounds where the episode
-ran no round.
+Notes is left out where there is nothing to report, Existed before this change
+where no round found such a defect, and Rounds where the episode ran no round.
 
 **The spend line leads with the tokens**, which every round with a cost carries:
 the total, the rounds it covers, and each round's own. The dollars follow where

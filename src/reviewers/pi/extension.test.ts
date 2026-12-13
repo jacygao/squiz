@@ -320,6 +320,16 @@ test("a finding is recorded as the call accepted it, not as the arguments it was
   ]);
 });
 
+test("#763: a finding marked as there before the change is recorded with its mark, under a schema that offers the mark", async (t) => {
+  const properties = schemaOf(toolNamed(REPORT_FINDING))["properties"] as Record<string, { type: string }>;
+  assert.equal(properties["preExisting"]?.type, "boolean", "the reviewer is offered no way to mark a defect older than the change");
+
+  const reports = reportsFile(t);
+  const marked = { ...lineFinding, preExisting: true };
+  await toolNamed(REPORT_FINDING, reports).execute("call_1", marked);
+  assert.deepEqual(linesIn(reports), [{ type: "report", call: REPORT_FINDING, value: marked }]);
+});
+
 test("a verdict is recorded as the call accepted it", async (t) => {
   const reports = reportsFile(t);
   const ruling = { thread: "PRRT_kwDOAbc123", verdict: "fixed" };

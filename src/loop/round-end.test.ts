@@ -161,6 +161,7 @@ test("the close of a clean last round hands the summary the cap and the state it
     threads: [],
     findings: { outcomes: [] },
     earlier: [],
+    earlierPreExisting: [],
     unapplied: [],
     because: ended.because,
     leftNotReviewed: ended.leftNotReviewed,
