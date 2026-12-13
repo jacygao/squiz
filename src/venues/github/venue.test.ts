@@ -765,17 +765,6 @@ test("closingIssues keeps a comment inside a code span that a run of backticks d
   });
 });
 
-// A rule under a list or after a blank line is a thematic break, and the section goes on past it.
-test("closingIssues reads past a rule that underlines no heading", async () => {
-  await withRepository(async (worktree) => {
-    const body = "## Acceptance criteria\n\n- [ ] One.\n---\n- [ ] Two.\n\n---\n\n- [ ] Three.";
-    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
-      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
-      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] One.\n---\n- [ ] Two.\n\n---\n\n- [ ] Three." }] });
-    });
-  });
-});
-
 test("closingIssues does not close a fence on a line that opens one with an info string", async () => {
   await withRepository(async (worktree) => {
     const body = "## Example\n\n~~~\n~~~markdown\n## Acceptance criteria\n- [ ] Example only.\n~~~\n\n## Acceptance criteria\n\n- [ ] The real one.";

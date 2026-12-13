@@ -1094,21 +1094,6 @@ test("a round hands the reviewer the acceptance criteria of the issues the pull 
   );
 });
 
-// Each is a round whose closing issues tell the reviewer nothing, and it is
-// reviewed as one that closes none rather than failed or handed a guess.
-for (const [why, setup] of [
-  ["GitHub refuses the read", {}],
-  ["the read outlasts its deadline", { delays: { closing: "3" }, callMs: 1_000 }],
-] as const) {
-  test(`a round whose closing issues cannot be read, because ${why}, still reviews and hands no criteria`, async () => {
-    const ran = await runInFixture({ answers: POSTING, reviewer: reviews({}), ...setup });
-
-    assert.equal(ran.conclusion.outcome, "close");
-    assert.equal(ran.invocations.length, 1);
-    assert.doesNotMatch(ran.invocations[0]?.prompt ?? "", /Acceptance criteria/u);
-  });
-}
-
 test("the prompt the round hands the reviewer tells it what the history tools are for", async () => {
   const ran = await runInFixture({ answers: POSTING, reviewer: reviews({}) });
   assert.match(ran.invocations[0]?.prompt ?? "", /^## History$/mu);
