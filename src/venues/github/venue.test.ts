@@ -742,6 +742,19 @@ test("closingIssues reads nothing inside an HTML comment, as a heading or as a c
   });
 });
 
+test("closingIssues keeps a comment opener that is code, or that nothing closes", async () => {
+  await withRepository(async (worktree) => {
+    const body = "The parser recognizes `<!--` as an opener.\n\n## Acceptance criteria\n\n- [ ] Keep `<!-- x -->` as written.\n- [ ] A bare <!-- stays too.\n- [ ] Preserve all input.";
+    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, {
+        outcome: "read",
+        issues: [{ reference: "#1", title: "Issue 1", criteria: "- [ ] Keep `<!-- x -->` as written.\n- [ ] A bare <!-- stays too.\n- [ ] Preserve all input." }],
+      });
+    });
+  });
+});
+
 // A rule under a list or after a blank line is a thematic break, and the section goes on past it.
 test("closingIssues reads past a rule that underlines no heading", async () => {
   await withRepository(async (worktree) => {

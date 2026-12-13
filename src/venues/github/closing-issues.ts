@@ -117,42 +117,41 @@ function acceptanceCriteria(body: string): string | null {
   return criteria === "" ? null : criteria;
 }
 
-/** `lines` with each HTML comment outside a fenced block taken out, and a line that held only comment dropped. */
+/**
+ * `lines` with each HTML comment outside a fenced block taken out, and a line
+ * that held only comment dropped.
+ *
+ * A comment is a block from a line that opens with `<!--` to the line holding
+ * `-->`, or `<!-- … -->` whole within one line and outside a code span. Any
+ * other `<!--` is text.
+ */
 function withoutComments(lines: readonly string[]): readonly string[] {
   const kept: string[] = [];
   let fence: string | null = null;
-  let inComment = false;
+  let inBlock = false;
   for (const line of lines) {
     if (fence !== null) {
       if (closesFence(line, fence)) fence = null;
       kept.push(line);
       continue;
     }
-    if (!inComment && !line.includes("<!--")) {
-      fence = opensFence(line);
-      kept.push(line);
-      continue;
-    }
     let rest = line;
-    let left = "";
-    while (rest !== "") {
-      if (inComment) {
-        const end = rest.indexOf("-->");
-        if (end < 0) break;
-        rest = rest.slice(end + 3);
-        inComment = false;
-      } else {
-        const start = rest.indexOf("<!--");
-        if (start < 0) {
-          left += rest;
-          break;
-        }
-        left += rest.slice(0, start);
-        rest = rest.slice(start + 4);
-        inComment = true;
-      }
+    let from = 0;
+    if (!inBlock && /^\s{0,3}<!--/u.test(line)) {
+      inBlock = true;
+      from = line.indexOf("<!--") + 4;
     }
-    if (left.trim() !== "") kept.push(left.trimEnd());
+    if (inBlock) {
+      const end = line.indexOf("-->", from);
+      if (end < 0) continue;
+      inBlock = false;
+      rest = line.slice(end + 3);
+    }
+    // A code span is matched first, so a comment inside one stays as written.
+    const left = rest.replaceAll(/(`+)[^`]*?\1|<!--.*?-->/gu, (match) => (match.startsWith("<!--") ? "" : match));
+    if (left.trim() === "" && left !== line) continue;
+    fence = opensFence(left);
+    kept.push(left === line ? line : left.trimEnd());
   }
   return kept;
 }
