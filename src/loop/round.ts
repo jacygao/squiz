@@ -101,7 +101,7 @@ const LOCK_BOUND_MS = 5_000;
  * One call the round makes outside the review. A venue call that pages, or reads
  * back what it created, makes several requests inside it, and they share it.
  */
-const CALL_MS = 30_000;
+export const CALL_MS = 30_000;
 
 /** What one round needs to run. */
 export type RoundSetup = {

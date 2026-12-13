@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { deadlineIn } from "../../reviewers/deadline.ts";
 import { standIn } from "../../testing/stand-in.ts";
 import {
   postFileThread,
@@ -222,7 +223,7 @@ const THREAD_FOUND: Reply = {
 
 test("the thread is created over REST, carrying the anchor and the head sha", async () => {
   await withFakeGh([CREATED_OK, THREAD_FOUND], (gh) => {
-    postThread(request, { directory: tmpdir() });
+    postThread(request, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.deepEqual(gh.argumentsOf(1), [
       "api",
@@ -254,7 +255,7 @@ test("the thread's node id is the one whose opening comment is the created one",
     null,
   );
   await withFakeGh([CREATED_OK, { stdout: response(200, page) }], () => {
-    const posting = postThread(request, { directory: tmpdir() });
+    const posting = postThread(request, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.deepEqual(posting, {
       outcome: "posted",
@@ -268,7 +269,7 @@ test("the thread's node id is the one whose opening comment is the created one",
 test("an anchor GitHub refuses is routed rather than reported as a failure", async () => {
   const refusal = validationFailed("pull_request_review_thread.line", "could not be resolved");
   await withFakeGh([errored(422, refusal, "Validation Failed")], (gh) => {
-    const posting = postThread(request, { directory: tmpdir() });
+    const posting = postThread(request, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(posting.outcome, "anchor-refused");
     assert.match(
@@ -288,7 +289,7 @@ test("a 422 that refused something other than the anchor is a failure", async ()
     "required when requesting changes",
   );
   await withFakeGh([errored(422, refusal, "Validation Failed")], () => {
-    const posting = postThread(request, { directory: tmpdir() });
+    const posting = postThread(request, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(
       posting.outcome,
@@ -304,7 +305,7 @@ test("a 422 carrying no errors at all is a failure", async () => {
     status: "422",
   };
   await withFakeGh([errored(422, body, "Invalid request.")], () => {
-    const posting = postThread(request, { directory: tmpdir() });
+    const posting = postThread(request, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(posting.outcome, "failed");
   });
@@ -313,7 +314,7 @@ test("a 422 carrying no errors at all is a failure", async () => {
 test("a status that is not 422 is a failure whatever it says", async () => {
   const body = { message: "Not Found", status: "404" };
   await withFakeGh([errored(404, body, "Not Found")], () => {
-    const posting = postThread(request, { directory: tmpdir() });
+    const posting = postThread(request, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.deepEqual(posting, {
       outcome: "failed",
@@ -327,7 +328,7 @@ test("a comment that joined an existing thread is never reported as posted", asy
   // `in_reply_to_id` is the only field that tells a new thread from a reply.
   const reply = { ...CREATED, in_reply_to_id: 3993900000 };
   await withFakeGh([{ stdout: response(201, reply) }, THREAD_FOUND], () => {
-    const posting = postThread(request, { directory: tmpdir() });
+    const posting = postThread(request, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(posting.outcome, "failed");
   });
@@ -338,7 +339,7 @@ test("an in_reply_to_id that is there and null opened a thread all the same", as
   // value would reject every real create, which carries no such field.
   const created = { ...CREATED, in_reply_to_id: null };
   await withFakeGh([{ stdout: response(201, created) }, THREAD_FOUND], () => {
-    const posting = postThread(request, { directory: tmpdir() });
+    const posting = postThread(request, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(posting.outcome, "posted");
   });
@@ -348,7 +349,7 @@ test("a comment posted whose thread is not found is neither a success nor a fail
   await withFakeGh(
     [CREATED_OK, errored(502, { message: "Bad gateway" }, "Bad gateway")],
     () => {
-      const posting = postThread(request, { directory: tmpdir() });
+      const posting = postThread(request, { directory: tmpdir(), until: deadlineIn(60_000) });
 
       assert.equal(posting.outcome, "posted-without-thread-id");
       assert.equal(
@@ -365,7 +366,7 @@ test("a GraphQL error inside an HTTP 200 is not a thread id", async () => {
   // the status alone would report a thread id that is not there.
   const errors = { data: { node: null }, errors: [{ message: "Could not resolve to a node" }] };
   await withFakeGh([CREATED_OK, { stdout: response(200, errors) }], () => {
-    const posting = postThread(request, { directory: tmpdir() });
+    const posting = postThread(request, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(posting.outcome, "posted-without-thread-id");
   });
@@ -377,7 +378,7 @@ test("the read-back walks past the first page of threads", async () => {
   await withFakeGh(
     [CREATED_OK, { stdout: response(200, first) }, { stdout: response(200, second) }],
     (gh) => {
-      const posting = postThread(request, { directory: tmpdir() });
+      const posting = postThread(request, { directory: tmpdir(), until: deadlineIn(60_000) });
 
       assert.equal(posting.outcome, "posted");
       const sent: unknown = JSON.parse(gh.stdinOf(3));
@@ -392,7 +393,7 @@ test("the read-back walks past the first page of threads", async () => {
 
 test("a gh that is not installed is a failure rather than a throw", async () => {
   await withNoGh(() => {
-    const posting = postThread(request, { directory: tmpdir() });
+    const posting = postThread(request, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(posting.outcome, "failed");
     assert.match(posting.outcome === "failed" ? posting.reason : "", /gh could not be run/u);
@@ -409,7 +410,7 @@ test("the comment and its path reach gh unchanged, whatever the reviewer wrote",
     body: "**Squiz reviewer · high — `rm -rf $HOME`**\n\n- A 'quoted' \"line\";\n- ünïcödé.",
   };
   await withFakeGh([CREATED_OK, THREAD_FOUND], (gh) => {
-    postThread(awkward, { directory: tmpdir() });
+    postThread(awkward, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     const sent: unknown = JSON.parse(gh.stdinOf(1));
     assert.deepEqual(sent, {
@@ -429,7 +430,7 @@ const FILE_THREAD_FOUND: Reply = {
 
 test("a file-scoped thread is created over REST, carrying no line and no side", async () => {
   await withFakeGh([CREATED_ON_FILE_OK, FILE_THREAD_FOUND], (gh) => {
-    postFileThread(fileRequest, { directory: tmpdir() });
+    postFileThread(fileRequest, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.deepEqual(gh.argumentsOf(1), [
       "api",
@@ -454,7 +455,7 @@ test("a file-scoped thread is created over REST, carrying no line and no side", 
 
 test("a file-scoped thread's node id is read back the way a line-anchored one's is", async () => {
   await withFakeGh([CREATED_ON_FILE_OK, FILE_THREAD_FOUND], (gh) => {
-    const posting = postFileThread(fileRequest, { directory: tmpdir() });
+    const posting = postFileThread(fileRequest, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.deepEqual(posting, {
       outcome: "posted",
@@ -474,7 +475,7 @@ test("a file-scoped thread's node id is read back the way a line-anchored one's 
 test("a file GitHub refuses is routed rather than reported as a failure", async () => {
   const refusal = validationFailed("pull_request_review_thread.path", "could not be resolved");
   await withFakeGh([errored(422, refusal, "Validation Failed")], (gh) => {
-    const posting = postFileThread(fileRequest, { directory: tmpdir() });
+    const posting = postFileThread(fileRequest, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(posting.outcome, "anchor-refused");
     const reason = posting.outcome === "anchor-refused" ? posting.reason : "";
@@ -496,7 +497,7 @@ test("a 422 refusing a file-scoped comment's body is a failure", async () => {
     "required when requesting changes",
   );
   await withFakeGh([errored(422, refusal, "Validation Failed")], () => {
-    const posting = postFileThread(fileRequest, { directory: tmpdir() });
+    const posting = postFileThread(fileRequest, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(posting.outcome, "failed");
   });
@@ -505,7 +506,7 @@ test("a 422 refusing a file-scoped comment's body is a failure", async () => {
 test("a file-scoped comment that joined an existing thread is never reported as posted", async () => {
   const reply = { ...CREATED_ON_FILE, in_reply_to_id: 3993937859 };
   await withFakeGh([{ stdout: response(201, reply) }, FILE_THREAD_FOUND], () => {
-    const posting = postFileThread(fileRequest, { directory: tmpdir() });
+    const posting = postFileThread(fileRequest, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(posting.outcome, "failed");
   });
@@ -513,7 +514,7 @@ test("a file-scoped comment that joined an existing thread is never reported as 
 
 test("a gh that is not installed fails a file-scoped post rather than throwing", async () => {
   await withNoGh(() => {
-    const posting = postFileThread(fileRequest, { directory: tmpdir() });
+    const posting = postFileThread(fileRequest, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(posting.outcome, "failed");
   });

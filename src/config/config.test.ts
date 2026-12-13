@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { deadlineIn } from "../reviewers/deadline.ts";
 import {
   type Config,
   ConfigError,
@@ -118,7 +119,7 @@ test("#910: fixer and fixerCommands are refused as keys that are not settings, s
 test("#838: a linked worktree takes the venue from the main worktree's .squiz.json, never its own", () => {
   const pair = linkedPair(`{"venue": "local"}`, `{"venue": "github"}`);
   try {
-    assert.equal(findProjectConfig(pair.linked).config.venue, "local");
+    assert.equal(findProjectConfig(pair.linked, deadlineIn(10_000)).config.venue, "local");
   } finally {
     rmSync(pair.base, { recursive: true, force: true });
   }
@@ -375,7 +376,7 @@ function linkedPair(main: string | null, linked: string | null): { main: string;
 test("#745: a linked worktree reads the main worktree's .squiz.json, never its own", () => {
   const pair = linkedPair(`{"reviewer": "copilot"}`, `{"reviewer": "pi"}`);
   try {
-    const found = findProjectConfig(pair.linked);
+    const found = findProjectConfig(pair.linked, deadlineIn(10_000));
     assert.equal(found.config.reviewer, "copilot", "the main worktree's reviewer, not the linked worktree's pi");
     assert.equal(found.file, join(pair.main, configFileName));
   } finally {
@@ -386,7 +387,7 @@ test("#745: a linked worktree reads the main worktree's .squiz.json, never its o
 test("#745: a linked worktree whose main worktree has no .squiz.json runs on the defaults, whatever its own file says", () => {
   const pair = linkedPair(null, `{"reviewer": "copilot"}`);
   try {
-    const found = findProjectConfig(pair.linked);
+    const found = findProjectConfig(pair.linked, deadlineIn(10_000));
     assert.deepEqual(found.config, defaultConfig);
     assert.equal(found.file, null);
     assert.equal(defaultsLine(found), `no .squiz.json was found in the main worktree, ${pair.main}, so the defaults are in use`);
@@ -398,7 +399,7 @@ test("#745: a linked worktree whose main worktree has no .squiz.json runs on the
 test("#745: a main worktree's .squiz.json that is refused fails, though the linked worktree's own is valid", () => {
   const pair = linkedPair(`{"reviewer": "claude"}`, `{"reviewer": "pi"}`);
   try {
-    const error = rejectionOf(() => findProjectConfig(pair.linked), "an invalid .squiz.json in the main worktree");
+    const error = rejectionOf(() => findProjectConfig(pair.linked, deadlineIn(10_000)), "an invalid .squiz.json in the main worktree");
     assert.ok(error.message.startsWith(join(pair.main, configFileName)), error.message);
   } finally {
     rmSync(pair.base, { recursive: true, force: true });
@@ -422,7 +423,7 @@ test("#745: a main worktree whose path holds a newline is read at that path", ()
     writeFileSync(join(main, configFileName), `{"reviewer": "copilot"}`);
     writeFileSync(join(linked, configFileName), `{"reviewer": "pi"}`);
 
-    const found = findProjectConfig(linked);
+    const found = findProjectConfig(linked, deadlineIn(10_000));
 
     assert.equal(found.config.reviewer, "copilot");
     assert.equal(found.file, join(main, configFileName));
@@ -445,7 +446,7 @@ test("#745: a linked worktree of a bare repository named .git runs on the defaul
     git(join(project, ".git"), "worktree", "add", "--quiet", "--detach", linked);
     writeFileSync(join(project, configFileName), `{"reviewer": "copilot"}`);
 
-    const found = findProjectConfig(linked);
+    const found = findProjectConfig(linked, deadlineIn(10_000));
 
     assert.equal(found.config.reviewer, "pi", "the bare repository's parent directory is not a worktree, and its file is not read");
     assert.equal(found.file, null);

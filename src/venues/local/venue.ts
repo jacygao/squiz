@@ -50,17 +50,25 @@ export const localVenue: Venue = {
   // The working tree is never merged or closed.
   changeEnded: (_worktree, key) => (key === LOCAL_KEY ? { outcome: "open" } : failed(REFUSAL)),
   provideCommits(change, until) {
-    return provideCommits(worktreeOf(change), change, until);
+    const root = worktreeOf(change, until);
+    if (typeof root !== "string") return root;
+    return provideCommits(root, change, until);
   },
   listThreads(change, until) {
     if (until.passed()) return failed("the threads were not listed: the deadline had passed");
-    return listThreads(localDirectory(worktreeOf(change)));
+    const root = worktreeOf(change, until);
+    if (typeof root !== "string") return root;
+    return listThreads(localDirectory(root));
   },
   openThread(change, anchor, body, until) {
-    return posting(openThread(localDirectory(worktreeOf(change)), { path: anchor.path, anchor: { at: "line", line: anchor.line } }, body, { until }));
+    const root = worktreeOf(change, until);
+    if (typeof root !== "string") return root;
+    return posting(openThread(localDirectory(root), { path: anchor.path, anchor: { at: "line", line: anchor.line } }, body, { until }));
   },
   openFileThread(change, path, body, until) {
-    return posting(openThread(localDirectory(worktreeOf(change)), { path, anchor: { at: "file" } }, body, { until }));
+    const root = worktreeOf(change, until);
+    if (typeof root !== "string") return root;
+    return posting(openThread(localDirectory(root), { path, anchor: { at: "file" } }, body, { until }));
   },
   // Ids count up from T1 in every worktree, so an id names a thread only in
   // the worktree it is used in.
@@ -80,10 +88,14 @@ export const localVenue: Venue = {
     return setResolved(here, threadId, false, { until });
   },
   postSummary(change, body, until) {
-    return writeSummary(localDirectory(worktreeOf(change)), body, until);
+    const root = worktreeOf(change, until);
+    if (typeof root !== "string") return root;
+    return writeSummary(localDirectory(root), body, until);
   },
   postFailure(change, body, until) {
-    return writeFailure(localDirectory(worktreeOf(change)), body, until);
+    const root = worktreeOf(change, until);
+    if (typeof root !== "string") return root;
+    return writeFailure(localDirectory(root), body, until);
   },
 };
 
@@ -148,10 +160,14 @@ function hereDirectory(until: Deadline): string | Failed {
   return typeof root === "string" ? localDirectory(root) : root;
 }
 
-function worktreeOf(change: Change): string {
+/**
+ * The root a change this venue read carries, else the root of the worktree this
+ * process runs in. A lookup that fails is the call's failure: the directory the
+ * process runs in may be no worktree at all, so nothing is written there.
+ */
+function worktreeOf(change: Change, until: Deadline): string | Failed {
   if ("worktree" in change && typeof change.worktree === "string") return change.worktree;
-  const root = worktreeToplevel(process.cwd());
-  return root.outcome === "resolved" ? root.path : process.cwd();
+  return rootOf(process.cwd(), until);
 }
 
 /** The local record's outcome as the contract's. The local venue holds every anchor it is handed. */

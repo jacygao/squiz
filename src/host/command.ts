@@ -11,7 +11,9 @@ import { fileURLToPath } from "node:url";
 import { defaultsLine, findProjectConfig } from "../config/config.ts";
 import { reportFailure } from "../hook/report.ts";
 import type { HookExit } from "../hook/trap.ts";
+import { CALL_MS } from "../loop/round.ts";
 import { adapterFor } from "../reviewers/adapters.ts";
+import { deadlineIn, type Deadline } from "../reviewers/deadline.ts";
 import { venueFor } from "../venues/venue.ts";
 import { worktreeToplevel } from "../worktree/toplevel.ts";
 import { runHost } from "./host.ts";
@@ -20,15 +22,20 @@ import { runHost } from "./host.ts";
 // from a working directory that belongs to the project under review.
 const charterFile = fileURLToPath(new URL("../../charter.md", import.meta.url));
 
-/** Run the host for the change whose key `args` names, in the worktree `directory` is in. */
-export async function hostCommand(args: readonly string[], directory: string): Promise<HookExit> {
+/**
+ * Run the host for the change whose key `args` names, in the worktree `directory` is in.
+ *
+ * `until` bounds finding the worktree and reading its settings, together. It is
+ * one round call's time where not given.
+ */
+export async function hostCommand(args: readonly string[], directory: string, until: Deadline = deadlineIn(CALL_MS)): Promise<HookExit> {
   const [key] = args;
   if (args.length !== 1 || key === undefined) {
     reportFailure("no round host started: squiz host <number>, where <number> is the pull request's");
     return 0;
   }
 
-  const worktree = worktreeToplevel(directory);
+  const worktree = worktreeToplevel(directory, until);
   if (worktree.outcome === "failed") {
     reportFailure(`no round host started: the worktree could not be resolved: ${worktree.reason}`);
     return 0;
@@ -36,7 +43,7 @@ export async function hostCommand(args: readonly string[], directory: string): P
 
   let project;
   try {
-    project = findProjectConfig(worktree.path);
+    project = findProjectConfig(worktree.path, until);
   } catch (cause) {
     // The settings refuse a value they cannot use by throwing.
     reportFailure(`no round host started: ${cause instanceof Error ? cause.message : String(cause)}`);

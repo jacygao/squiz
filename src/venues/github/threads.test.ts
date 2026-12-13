@@ -193,7 +193,7 @@ test("a thread comes back with its node id, its state, its anchor and its commen
       ]),
     ],
     () => {
-      const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+      const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
       assert.deepEqual(onlyThread(result), {
         id: "PRRT_kwDOUEd2qM6fnpx6",
@@ -238,7 +238,7 @@ test("both queries ask for each comment's node id and when it was written", asyn
       commentsPage([comment("jacygao", "second", 2)]),
     ],
     (gh) => {
-      listed(listReviewThreads(pullRequestId, { directory: tmpdir() }));
+      listed(listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) }));
 
       for (const nth of [1, 2]) {
         const query = gh.sentAt(nth).query;
@@ -262,7 +262,7 @@ for (const [missing, fields] of [
     await withFakeGh(
       [threadsPage([threadNode({ comments: { pageInfo: lastPage, nodes: [node] } })])],
       () => {
-        const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+        const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
         assert.equal(result.outcome, "unreadable");
       },
@@ -276,7 +276,7 @@ test("the identifier carried out is the thread's, never the root comment's", asy
   // HTTP 200. A reader that carried the comment id out would look correct here
   // and fail at every mutation.
   await withFakeGh([threadsPage([threadNode()])], () => {
-    const thread = onlyThread(listReviewThreads(pullRequestId, { directory: tmpdir() }));
+    const thread = onlyThread(listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) }));
 
     assert.equal(thread.id, "PRRT_kwDOUEd2qM6fnpx6");
     assert.equal(thread.comments[0]?.databaseId, 3942350907);
@@ -300,7 +300,7 @@ test("replies are the comments after the first, in the order GitHub returned the
       ]),
     ],
     () => {
-      const thread = onlyThread(listReviewThreads(pullRequestId, { directory: tmpdir() }));
+      const thread = onlyThread(listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) }));
 
       assert.deepEqual(
         thread.comments.map((entry) => entry.body),
@@ -315,7 +315,7 @@ test("the pull request goes as its node id, and the first page asks for no curso
   // path from the directory it runs in, and a second way of deciding it here
   // could read one repository while the harness posts to another.
   await withFakeGh([threadsPage([])], (gh) => {
-    listReviewThreads(pullRequestId, { directory: tmpdir() });
+    listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.deepEqual(gh.sentAt(1).variables, { pullRequest: pullRequestId, cursor: null });
     assert.doesNotMatch(gh.sentAt(1).query, /repository|owner/u);
@@ -332,7 +332,7 @@ test("a second page of threads is read, and its threads come back with the first
       threadsPage([threadNode({ id: "PRRT_two" })]),
     ],
     (gh) => {
-      const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+      const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
       assert.deepEqual(
         listed(result).map((thread) => thread.id),
@@ -365,7 +365,7 @@ test("comments past the first page are followed to the end, by the thread's node
       commentsPage([comment("jacygao", "third", 3)]),
     ],
     (gh) => {
-      const thread = onlyThread(listReviewThreads(pullRequestId, { directory: tmpdir() }));
+      const thread = onlyThread(listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) }));
 
       assert.deepEqual(
         thread.comments.map((entry) => entry.body),
@@ -390,7 +390,7 @@ test("an outdated thread reports the line it was anchored to", async () => {
   await withFakeGh(
     [threadsPage([threadNode({ isOutdated: true, line: null, originalLine: 12 })])],
     () => {
-      const thread = onlyThread(listReviewThreads(pullRequestId, { directory: tmpdir() }));
+      const thread = onlyThread(listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) }));
 
       assert.deepEqual(thread.anchor, { at: "line", line: 12 });
       assert.equal(thread.isOutdated, true);
@@ -400,7 +400,7 @@ test("an outdated thread reports the line it was anchored to", async () => {
 
 test("a thread GitHub named no line for is still anchored to a line", async () => {
   await withFakeGh([threadsPage([threadNode({ line: null, originalLine: null })])], () => {
-    const thread = onlyThread(listReviewThreads(pullRequestId, { directory: tmpdir() }));
+    const thread = onlyThread(listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) }));
 
     assert.deepEqual(
       thread.anchor,
@@ -434,7 +434,7 @@ test("a thread on the file as a whole is told from a thread on the first line", 
       ]),
     ],
     () => {
-      const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+      const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
       assert.deepEqual(
         listed(result).map((thread) => thread.anchor),
@@ -449,7 +449,7 @@ test("the query asks GitHub for each thread's subject type", async () => {
   // Nothing else in the answer carries it, so a query that stops asking makes
   // every listing unreadable rather than quietly wrong.
   await withFakeGh([threadsPage([])], (gh) => {
-    listReviewThreads(pullRequestId, { directory: tmpdir() });
+    listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.match(gh.sentAt(1).query, /subjectType/u);
   });
@@ -459,7 +459,7 @@ test("a thread carrying no subject type is unreadable", async () => {
   // `undefined` leaves the key out of the JSON the fixture serves, which is the
   // answer an older query or a narrowed field would produce.
   await withFakeGh([threadsPage([threadNode({ subjectType: undefined })])], () => {
-    const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+    const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(result.outcome, "unreadable");
   });
@@ -467,7 +467,7 @@ test("a thread carrying no subject type is unreadable", async () => {
 
 test("a subject type this does not know fails rather than reading as a line", async () => {
   await withFakeGh([threadsPage([threadNode({ subjectType: "PARAGRAPH" })])], () => {
-    const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+    const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(
       result.outcome,
@@ -486,7 +486,7 @@ test("a resolved thread is listed alongside an open one", async () => {
       ]),
     ],
     () => {
-      const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+      const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
       assert.deepEqual(
         listed(result).map((thread) => thread.isResolved),
@@ -509,7 +509,7 @@ test("a comment whose account is gone reads as having no author", async () => {
       ]),
     ],
     () => {
-      const thread = onlyThread(listReviewThreads(pullRequestId, { directory: tmpdir() }));
+      const thread = onlyThread(listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) }));
 
       assert.deepEqual(thread.comments, [
         { id: "PRRC_7", databaseId: 7, author: null, body: "gone", createdAt: writtenAt },
@@ -520,7 +520,7 @@ test("a comment whose account is gone reads as having no author", async () => {
 
 test("a page claiming another page without a cursor to reach it is unreadable", async () => {
   await withFakeGh([threadsPage([threadNode()], { hasNextPage: true, endCursor: null })], () => {
-    const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+    const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(
       result.outcome,
@@ -533,7 +533,7 @@ test("a page claiming another page without a cursor to reach it is unreadable", 
 test("a cursor that does not advance fails rather than being followed forever", async () => {
   const stuck: Page = { hasNextPage: true, endCursor: "cursor-1" };
   await withFakeGh([threadsPage([threadNode()], stuck), threadsPage([threadNode()], stuck)], () => {
-    const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+    const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(result.outcome, "unreadable");
   });
@@ -543,7 +543,7 @@ test("an id naming something that is not a pull request carries no threads back"
   // The quiet shape: an id that resolves to a node of another type answers with
   // an empty node, HTTP 200 and no error at all.
   await withFakeGh([answered({ data: { node: {} } })], () => {
-    const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+    const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(
       result.outcome,
@@ -558,7 +558,7 @@ test("a thread that cannot be read fails the listing rather than dropping out of
   // Reporting the threads that did parse would be the quiet failure: the round
   // would believe a line is free and post a second thread on it.
   await withFakeGh([threadsPage([threadNode(), { path: "scratch/target.txt", line: 4 }])], () => {
-    const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+    const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(result.outcome, "unreadable");
   });
@@ -567,7 +567,7 @@ test("a thread that cannot be read fails the listing rather than dropping out of
 test("an answer that is not a list of threads is unreadable", async () => {
   const page = answered({ data: { node: { reviewThreads: {} } } });
   await withFakeGh([page], () => {
-    const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+    const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(result.outcome, "unreadable");
   });
@@ -585,7 +585,7 @@ test("a GraphQL error inside an HTTP 200 is a failure", async () => {
       }),
     ],
     () => {
-      const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+      const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
       assert.equal(result.outcome, "graphql-errors");
     },
@@ -596,7 +596,7 @@ test("a gh that exits non-zero is a failure", async () => {
   await withFakeGh(
     [{ stdout: "", stderr: "HTTP 401: Bad credentials\n", status: 1 }],
     () => {
-      const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+      const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
       assert.equal(result.outcome, "exited");
     },
@@ -605,7 +605,7 @@ test("a gh that exits non-zero is a failure", async () => {
 
 test("a gh that is not installed is a failure", async () => {
   await withNoGh(() => {
-    const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+    const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
     assert.equal(result.outcome, "not-run");
   });
@@ -618,7 +618,7 @@ test("a failure on a later page is a failure for the whole listing", async () =>
       { stdout: "", stderr: "HTTP 502: Bad gateway\n", status: 1 },
     ],
     () => {
-      const result = listReviewThreads(pullRequestId, { directory: tmpdir() });
+      const result = listReviewThreads(pullRequestId, { directory: tmpdir(), until: deadlineIn(60_000) });
 
       assert.equal(result.outcome, "exited", "a half-read pull request is never a listing");
     },

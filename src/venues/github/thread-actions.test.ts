@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { deadlineIn } from "../../reviewers/deadline.ts";
 import { standIn } from "../../testing/stand-in.ts";
+import type { GhCall } from "./gh.ts";
 import { reopenThread, replyInThread, resolveThread } from "./thread-actions.ts";
 
 type FakeGh = {
@@ -125,7 +127,8 @@ const replyAnswer = included(
   '{"data":{"addPullRequestReviewThreadReply":{"comment":{"databaseId":1}}}}',
 );
 
-const anywhere = { directory: tmpdir() };
+// A deadline counted from each call, so no test spends another's time.
+const anywhere = (): GhCall => ({ directory: tmpdir(), until: deadlineIn(60_000) });
 const thread = "PRRT_kwDOUEd2qM6hqJCZ";
 
 /** The request `gh` was sent on its `nth` invocation, read back as JSON. */
@@ -138,7 +141,7 @@ function requestOf(gh: Fake, nth: number): { query: string; variables: Record<st
 test("a reply names the thread by its node id and carries the body as a variable", async () => {
   const body = "**Squiz coding agent: done, and here is why.";
   await withFakeGh({ stdout: replyAnswer }, (gh) => {
-    const result = replyInThread(thread, body, anywhere);
+    const result = replyInThread(thread, body, anywhere());
 
     assert.deepEqual(result, { outcome: "acted" });
     assert.deepEqual(gh.arguments(), ["api", "graphql", "--include", "--input", "-"]);
@@ -153,7 +156,7 @@ test("a reply body reaches GitHub as a value, whatever a model wrote into it", a
   // the JSON request, so no argument and no shell ever sees it.
   const body = "`rm -rf /` $(id) --method DELETE\n@file 'quoted'";
   await withFakeGh({ stdout: replyAnswer }, (gh) => {
-    replyInThread(thread, body, anywhere);
+    replyInThread(thread, body, anywhere());
 
     assert.equal(requestOf(gh, 0).variables["body"], body);
     assert.equal(gh.arguments().includes(body), false, "the body must not reach gh as an argument");
@@ -165,7 +168,7 @@ test("resolving sends the mutation and nothing else", async () => {
   // first. A read here would also be a read of `viewerCanResolve`, which reads
   // false on a thread that is already resolved.
   await withFakeGh({ stdout: reported("resolveReviewThread", true) }, (gh) => {
-    const result = resolveThread(thread, anywhere);
+    const result = resolveThread(thread, anywhere());
 
     assert.deepEqual(result, { outcome: "acted" });
     assert.equal(gh.calls().length, 1, "resolving must not read the thread first");
@@ -178,7 +181,7 @@ test("resolving sends the mutation and nothing else", async () => {
 
 test("re-opening sends the unresolve mutation and nothing else", async () => {
   await withFakeGh({ stdout: reported("unresolveReviewThread", false) }, (gh) => {
-    const result = reopenThread(thread, anywhere);
+    const result = reopenThread(thread, anywhere());
 
     assert.deepEqual(result, { outcome: "acted" });
     assert.equal(gh.calls().length, 1, "re-opening must not read the thread first");
@@ -194,7 +197,7 @@ test("a wrong id is a failure, though GitHub answered HTTP 200", async () => {
   // fixture exits 0, so only the `errors` array tells a resolve that did
   // nothing from one that closed the thread.
   await withFakeGh({ stdout: notFound("PRRC_kwDOUEd2qM7uDllc"), status: 0 }, () => {
-    const result = resolveThread("PRRC_kwDOUEd2qM7uDllc", anywhere);
+    const result = resolveThread("PRRC_kwDOUEd2qM7uDllc", anywhere());
 
     assert.equal(result.outcome, "failed");
     assert.match(
@@ -207,7 +210,7 @@ test("a wrong id is a failure, though GitHub answered HTTP 200", async () => {
 
 test("a wrong id fails a reply too", async () => {
   await withFakeGh({ stdout: notFound("3993917788"), status: 1 }, () => {
-    const result = replyInThread("3993917788", "nothing must land", anywhere);
+    const result = replyInThread("3993917788", "nothing must land", anywhere());
 
     assert.equal(result.outcome, "failed");
   });
@@ -217,7 +220,7 @@ test("a resolve that GitHub did not report resolved is a failure", async () => {
   // A mutation that answered without doing the work. Reported as a success it
   // would have the round report a thread closed that is still open.
   await withFakeGh({ stdout: reported("resolveReviewThread", false) }, () => {
-    const result = resolveThread(thread, anywhere);
+    const result = resolveThread(thread, anywhere());
 
     assert.equal(result.outcome, "failed");
     const reason = result.outcome === "failed" ? result.reason : "";
@@ -227,7 +230,7 @@ test("a resolve that GitHub did not report resolved is a failure", async () => {
 
 test("a re-open that GitHub still reports resolved is a failure", async () => {
   await withFakeGh({ stdout: reported("unresolveReviewThread", true) }, () => {
-    const result = reopenThread(thread, anywhere);
+    const result = reopenThread(thread, anywhere());
 
     assert.equal(result.outcome, "failed");
     const reason = result.outcome === "failed" ? result.reason : "";
@@ -237,7 +240,7 @@ test("a re-open that GitHub still reports resolved is a failure", async () => {
 
 test("an answer carrying no thread at all is a failure", async () => {
   await withFakeGh({ stdout: included("200 OK", '{"data":{"resolveReviewThread":null}}') }, () => {
-    const result = resolveThread(thread, anywhere);
+    const result = resolveThread(thread, anywhere());
 
     assert.equal(result.outcome, "failed");
   });
@@ -245,9 +248,9 @@ test("an answer carrying no thread at all is a failure", async () => {
 
 test("a gh that is not installed is a failure", async () => {
   await withNoGh(() => {
-    assert.equal(resolveThread(thread, anywhere).outcome, "failed");
-    assert.equal(replyInThread(thread, "a reply", anywhere).outcome, "failed");
-    assert.equal(reopenThread(thread, anywhere).outcome, "failed");
+    assert.equal(resolveThread(thread, anywhere()).outcome, "failed");
+    assert.equal(replyInThread(thread, "a reply", anywhere()).outcome, "failed");
+    assert.equal(reopenThread(thread, anywhere()).outcome, "failed");
   });
 });
 
@@ -259,7 +262,7 @@ test("a gh that exited on an HTTP error is a failure carrying what it said", asy
       stderr: "gh: Bad credentials (HTTP 401)\n",
     },
     () => {
-      const result = resolveThread(thread, anywhere);
+      const result = resolveThread(thread, anywhere());
 
       assert.deepEqual(result, {
         outcome: "failed",

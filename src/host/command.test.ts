@@ -12,6 +12,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { standIn } from "../testing/stand-in.ts";
+
 const binary = fileURLToPath(new URL("../../bin/squiz", import.meta.url));
 
 /**
@@ -97,5 +99,36 @@ test("#838: a round host with SQUIZ_VENUE=local and no .squiz.json is under the 
     assert.equal(existsSync(join(pair.linked, ".squiz", "local")), false, "SQUIZ_VENUE chose the local venue");
   } finally {
     rmSync(pair.base, { recursive: true, force: true });
+  }
+});
+
+test("#960: a round host gives up on a git that hangs finding its worktree, and says git ran out of time", () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "squiz-host-command-")));
+  try {
+    const binaries = join(base, "bin");
+    mkdirSync(binaries);
+    standIn(binaries, "git", "#!/bin/sh\nexec sleep 10\n");
+    // The command's own bound is too long to wait out here, so the command is
+    // run in a process of its own and handed a shorter one.
+    const script = [
+      `const { hostCommand } = await import(${JSON.stringify(new URL("./command.ts", import.meta.url).href)});`,
+      `const { deadlineIn } = await import(${JSON.stringify(new URL("../reviewers/deadline.ts", import.meta.url).href)});`,
+      "process.exitCode = await hostCommand(['41'], process.cwd(), deadlineIn(500));",
+    ].join("\n");
+
+    const began = Date.now();
+    const ran = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
+      cwd: base,
+      encoding: "utf8",
+      timeout: 30_000,
+      env: { ...process.env, PATH: `${binaries}:${process.env["PATH"] ?? ""}` },
+    });
+    const took = Date.now() - began;
+
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.equal(ran.stderr, "squiz: no round host started: the worktree could not be resolved: git ran out of the time it was given\n");
+    assert.ok(took < 5_000, `the host ran ${took}ms on a 500ms deadline`);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
   }
 });

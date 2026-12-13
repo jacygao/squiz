@@ -48,7 +48,7 @@ export type GhCall = {
    * it. Each call is bounded by what is left of this as well, and a call with
    * nothing left is not made at all.
    */
-  readonly until?: Deadline;
+  readonly until: Deadline;
 };
 
 /** A REST call: `gh api <path>`. */
@@ -195,10 +195,10 @@ function invoke(
   call: GhCall,
   input: string | undefined,
 ): Completed | GhFailure {
-  const left = call.until?.remaining();
+  const left = call.until.remaining();
   // Not made rather than made with no time to answer in. A caller that keeps
   // calling past its deadline is one the runtime kills with nothing reported.
-  if (left !== undefined && left <= 0) {
+  if (left <= 0) {
     return {
       outcome: "unreachable",
       reason: "the time left for GitHub ran out before this call was made",

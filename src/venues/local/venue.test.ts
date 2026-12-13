@@ -10,7 +10,8 @@ import { ownerNote } from "../../host/owner-note.ts";
 import { postFindings } from "../../loop/post-findings.ts";
 import type { Owner, StateRecord } from "../../loop/state-record.ts";
 import { composeReview, type ReviewResult } from "../../review/output.ts";
-import { deadlineIn } from "../../reviewers/deadline.ts";
+import { deadlineIn, type Deadline } from "../../reviewers/deadline.ts";
+import { standIn } from "../../testing/stand-in.ts";
 import type { Change } from "../venue.ts";
 import { localVenue } from "./venue.ts";
 
@@ -323,6 +324,45 @@ test("a call whose deadline has passed is not made, and fails", (t) => {
   assert.equal(localVenue.readChange(worktree, null, gone).outcome, "failed");
   assert.equal(localVenue.recordStart(worktree, gone).outcome, "failed");
   assert.equal(localVenue.recordPrompt(worktree, "Keys are lowercased.", gone).outcome, "failed");
+});
+
+test("#960: a change this venue did not read is posted nowhere once git runs out of time naming the worktree", (t) => {
+  const here = realpathSync(mkdtempSync(join(tmpdir(), "squiz-local-here-")));
+  const binaries = realpathSync(mkdtempSync(join(tmpdir(), "squiz-local-git-")));
+  const previousPath = process.env["PATH"];
+  const previousDirectory = process.cwd();
+  t.after(() => {
+    process.chdir(previousDirectory);
+    process.env["PATH"] = previousPath;
+    rmSync(here, { recursive: true, force: true });
+    rmSync(binaries, { recursive: true, force: true });
+  });
+  // A git that hangs and then answers nothing, so a lookup that waited it out
+  // reads as one that named no worktree rather than as one that ran out.
+  standIn(binaries, "git", "#!/bin/sh\nexec sleep 5\n");
+  process.env["PATH"] = `${binaries}:${previousPath ?? ""}`;
+  process.chdir(here);
+  // Every field the contract names, and no worktree, as a change another venue read carries.
+  const change: Change = { key: "local", name: "the working tree", rerun: "squiz review", summaryAt: "", followUp: "", base: "0".repeat(40), head: "1".repeat(40), description: "" };
+  const ranOut = { outcome: "failed", reason: "the worktree could not be resolved: git ran out of the time it was given" };
+
+  const members: readonly (readonly [string, (until: Deadline) => unknown])[] = [
+    ["provideCommits", (until) => localVenue.provideCommits(change, until)],
+    ["listThreads", (until) => localVenue.listThreads(change, until)],
+    ["openThread", (until) => localVenue.openThread(change, { path: "kept.txt", line: 1, side: "RIGHT" }, "a finding", until)],
+    ["openFileThread", (until) => localVenue.openFileThread(change, "kept.txt", "a finding", until)],
+    ["postSummary", (until) => localVenue.postSummary(change, "the summary", until)],
+    ["postFailure", (until) => localVenue.postFailure(change, "a failure", until)],
+  ];
+  for (const [member, call] of members) {
+    const began = Date.now();
+    const outcome = call(deadlineIn(500));
+    const took = Date.now() - began;
+
+    assert.deepEqual(outcome, ranOut, `${member} did not fail on the git that ran out`);
+    assert.ok(took < 3_000, `${member} ran ${took}ms past a 500ms deadline`);
+  }
+  assert.equal(existsSync(join(here, ".squiz")), false, "a post landed in the directory the process runs in");
 });
 
 const PROMPT = "Extend the parser. Requirement: keys are lowercased, and the last one wins.";
