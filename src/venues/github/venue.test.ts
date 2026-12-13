@@ -819,6 +819,26 @@ test("closingIssues keeps a comment in an indented code block, and strips one fr
   });
 });
 
+test("closingIssues reads an indented code line as code, so a rule under it underlines no heading", async () => {
+  await withRepository(async (worktree) => {
+    const body = "## Example\n\n    Acceptance criteria\n---\n\nExample only.\n\n## Acceptance criteria\n\nThe real requirement.";
+    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "The real requirement." }] });
+    });
+  });
+});
+
+test("closingIssues measures indentation in columns, so a heading after a tab is code", async () => {
+  await withRepository(async (worktree) => {
+    const body = "\t## Acceptance criteria\n\nExample only.\n\n## Acceptance criteria\n\nThe real requirement.";
+    await withFakeGh([pullRequestRow(), closing([issue(1, body)])], () => {
+      const read = githubVenue.closingIssues(readFound(worktree), deadlineIn(10_000));
+      assert.deepEqual(read, { outcome: "read", issues: [{ reference: "#1", title: "Issue 1", criteria: "The real requirement." }] });
+    });
+  });
+});
+
 test("closingIssues does not close a fence on a line that opens one with an info string", async () => {
   await withRepository(async (worktree) => {
     const body = "## Example\n\n~~~\n~~~markdown\n## Acceptance criteria\n- [ ] Example only.\n~~~\n\n## Acceptance criteria\n\n- [ ] The real one.";

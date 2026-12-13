@@ -58,147 +58,161 @@ export function readClosingIssues(pullRequest: string, call: GhCall): ClosingIss
  * The text under the body's first `Acceptance criteria` heading, up to the next
  * heading of its level or above, or `null` where there is no such heading or
  * nothing under it.
- *
- * A heading is a `#` line, or the lines of a paragraph underlined with `=` or
- * `-`. A `#` line inside a fenced block is the block's text, and so is a rule
- * under a list item or after a blank line, which underlines nothing. An HTML
- * comment outside a fenced block is no part of the body.
  */
 function acceptanceCriteria(body: string): string | null {
-  const lines = withoutComments(body.replaceAll("\r\n", "\n").split("\n"));
   let level = 0;
-  let fence: string | null = null;
-  // The lines of the paragraph above, which a rule under it makes a heading of.
-  // A paragraph a list item began is never one.
-  let paragraph: string[] = [];
-  let inList = false;
   const section: string[] = [];
-  for (const line of lines) {
-    if (line === null) {
-      paragraph = [];
-      inList = false;
-      continue;
-    }
-    if (fence !== null) {
-      if (closesFence(line, fence)) fence = null;
-      if (level > 0) section.push(line);
-      continue;
-    }
-    const opened = opensFence(line);
-    if (opened !== null) {
-      fence = opened;
-      paragraph = [];
-      inList = false;
-      if (level > 0) section.push(line);
-      continue;
-    }
-    const heading = atxHeading(line) ?? (paragraph.length > 0 ? underlined(line, paragraph) : null);
-    if (heading === null) {
-      if (line.trim() === "") {
-        paragraph = [];
-        inList = false;
-      } else if (LIST_ITEM.test(line) || inList) {
-        paragraph = [];
-        inList = true;
-      } else {
-        paragraph.push(line);
+  for (const block of blocksOf(body)) {
+    if (block.heading !== null) {
+      if (level === 0) {
+        if (/^acceptance criteria:?$/iu.test(block.heading.text)) level = block.heading.depth;
+        continue;
       }
-      if (level > 0) section.push(line);
-      continue;
+      if (block.heading.depth <= level) break;
     }
-    if (level === 0) {
-      if (/^acceptance criteria:?$/iu.test(heading.text)) level = heading.depth;
-    } else if (heading.depth > level) {
-      section.push(line);
-    } else {
-      // An underlined heading's text is the paragraph above, which the section took as text.
-      if (heading.underlined) section.splice(section.length - paragraph.length);
-      break;
-    }
-    paragraph = [];
-    inList = false;
+    if (level > 0) section.push(...block.lines);
   }
   const criteria = section.join("\n").trim();
   return criteria === "" ? null : criteria;
 }
 
+type Heading = { readonly depth: number; readonly text: string };
+
+/** A block of the body: the lines it carries, and the heading it is, if it is one. */
+type Block = { readonly lines: readonly string[]; readonly heading: Heading | null };
+
 /**
- * `lines` with each HTML comment outside a code block taken out.
+ * The body read into blocks once, as markdown reads it, so that every question
+ * about a line asks it of the block it is in.
  *
- * - A comment block runs from a line that opens with `<!--` to the line holding
- *   `-->`. It leaves `null` in its place, which ends the paragraph above it as a
- *   blank line would, and is carried as nothing.
- * - Any other comment lies within one block of text, which ends at a blank line
- *   or at a line that starts another block, and may cross that block's lines.
- *   A code span is matched first, so a comment inside one stays as written, and
- *   a `<!--` that nothing in its block closes is text.
- * - A code block, fenced or indented, is carried as written. A line is in an
- *   indented one when no paragraph runs on to it and it starts four columns
- *   past the text of the list item it sits under, or past the margin outside a
- *   list.
+ * - A code block, fenced or indented, is carried as written.
+ * - A comment block, from a line that opens with `<!--` to the line holding
+ *   `-->`, is carried as nothing.
+ * - A heading is a `#` line, or the lines of a paragraph outside a list
+ *   underlined with `=` or `-`.
+ * - Any other comment lies within one paragraph or heading, and may cross its
+ *   lines. A code span is matched first, so a comment inside one stays as
+ *   written, and a `<!--` that nothing in its block closes is text.
+ *
+ * Indentation is counted in columns, a tab running to the next multiple of four,
+ * and from the text of the list item a line sits under.
  */
-function withoutComments(lines: readonly string[]): readonly (string | null)[] {
-  const kept: (string | null)[] = [];
-  let block: string[] = [];
+function blocksOf(body: string): readonly Block[] {
+  const lines = body.replaceAll("\r\n", "\n").split("\n");
+  const blocks: Block[] = [];
+  let paragraph: string[] = [];
+  let paragraphInList = false;
   // The column the text of the list item being read starts at, or null outside a list.
   let listMargin: number | null = null;
-  const endBlock = (): void => {
-    if (block.length === 0) return;
-    const text = block.join("\n").replaceAll(INLINE, (match) => (match.startsWith("`") ? match : ""));
-    // A line that held only comment would end the paragraph it sat in.
-    kept.push(...text.split("\n").filter((line) => line.trim() !== ""));
-    block = [];
+  const other = (carried: readonly string[]): void => {
+    blocks.push({ lines: carried, heading: null });
+  };
+  const endParagraph = (): void => {
+    if (paragraph.length > 0) other(withoutComments(paragraph));
+    paragraph = [];
   };
   for (let at = 0; at < lines.length; at++) {
     const line = lines[at] ?? "";
-    const item = LIST_ITEM.exec(line);
-    if (item !== null) listMargin = width(item[0]);
-    else if (/^\S/u.test(line) && (block.length === 0 || ENDS_PARAGRAPH.test(line))) listMargin = null;
-    if (block.length === 0 && line.trim() !== "" && width(/^\s*/u.exec(line)?.[0] ?? "") >= (listMargin ?? 0) + 4) {
-      kept.push(line);
+    const { indent, rest } = indented(line);
+    if (rest.trim() === "") {
+      endParagraph();
+      other([line]);
       continue;
     }
-    const fence = opensFence(line);
+    const open = paragraph.length > 0;
+    let margin = listMargin !== null && indent >= listMargin ? listMargin : 0;
+    // A line indented four columns past its margin starts no block of its own.
+    const structural = indent - margin <= 3;
+    const item = structural ? LIST_ITEM.exec(rest) : null;
+    const fence = structural ? opensFence(rest) : null;
+    const atx = structural ? atxHeading(rest) : null;
+    const comment = structural && rest.startsWith("<!--");
+    const rule = structural ? RULE.exec(rest)?.[1] : undefined;
+    const thematic = rule !== undefined && /^-{3,}$/u.test(rule);
+    // A line short of the item's text ends the list, unless it carries on the item's paragraph.
+    if (listMargin !== null && indent < listMargin && item === null && (!open || fence !== null || atx !== null || comment || thematic)) {
+      listMargin = null;
+      margin = 0;
+    }
+    if (!open && indent - margin >= 4) {
+      other([line]);
+      continue;
+    }
     if (fence !== null) {
-      endBlock();
-      kept.push(line);
+      endParagraph();
+      const carried = [line];
       while (++at < lines.length) {
         const inside = lines[at] ?? "";
-        kept.push(inside);
-        if (closesFence(inside, fence)) break;
+        carried.push(inside);
+        const closing = indented(inside);
+        if (closing.indent - margin <= 3 && closesFence(closing.rest, fence)) break;
       }
+      other(carried);
       continue;
     }
-    if (/^\s{0,3}<!--/u.test(line)) {
-      endBlock();
-      kept.push(null);
-      let end = line.indexOf("-->", line.indexOf("<!--") + 4);
-      while (end < 0 && ++at < lines.length) end = (lines[at] ?? "").indexOf("-->");
+    if (comment) {
+      endParagraph();
+      let end = rest.indexOf("-->", 4);
+      let closing = rest;
+      while (end < 0 && ++at < lines.length) {
+        closing = lines[at] ?? "";
+        end = closing.indexOf("-->");
+      }
       // A comment block that nothing closes runs to the end of the body.
       if (end < 0) break;
-      const rest = (lines[at] ?? "").slice(end + 3).trim();
-      if (rest !== "") kept.push(rest, null);
+      const after = closing.slice(end + 3).trim();
+      other(after === "" ? [] : [after]);
       continue;
     }
-    if (line.trim() === "") {
-      endBlock();
-      kept.push(line);
+    if (atx !== null) {
+      endParagraph();
+      const carried = withoutComments([line]);
+      const heading = atxHeading(indented(carried[0] ?? "").rest) ?? atx;
+      blocks.push({ lines: carried, heading });
       continue;
     }
-    if (item !== null) endBlock();
-    block.push(line);
-    // A heading or a rule is a block of one line.
-    if (atxHeading(line) !== null || RULE.test(line)) endBlock();
+    if (rule !== undefined && open && !paragraphInList) {
+      const carried = withoutComments(paragraph);
+      const text = carried.map((above) => above.trim()).join(" ");
+      blocks.push({ lines: [...carried, line], heading: { depth: rule.startsWith("=") ? 1 : 2, text } });
+      paragraph = [];
+      continue;
+    }
+    if (item !== null) {
+      endParagraph();
+      listMargin = width(line.slice(0, line.length - rest.length) + (item[0] ?? ""));
+      paragraph = [line];
+      paragraphInList = true;
+      continue;
+    }
+    if (thematic) {
+      endParagraph();
+      other([line]);
+      continue;
+    }
+    if (!open) paragraphInList = listMargin !== null;
+    paragraph.push(line);
   }
-  endBlock();
-  return kept;
+  endParagraph();
+  return blocks;
+}
+
+/** `lines` with each comment outside a code span taken out, and a line that held only comment dropped. */
+function withoutComments(lines: readonly string[]): readonly string[] {
+  const text = lines.join("\n").replaceAll(INLINE, (match) => (match.startsWith("`") ? match : ""));
+  return text.split("\n").filter((line) => line.trim() !== "");
 }
 
 // A code span, opened and closed by runs of backticks of one length, or a comment with the spaces before it.
 const INLINE = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|[ \t]*<!--[\s\S]*?-->/gu;
-const LIST_ITEM = /^\s{0,3}([-*+]|\d{1,9}[.)])(\s{1,4}|$)/u;
-// A line that ends the paragraph above it at the margin, and with it the list that paragraph sits in.
-const ENDS_PARAGRAPH = /^(#{1,6}(\s|$)|`{3,}|~{3,}|<!--|(=+|-+)\s*$)/u;
+const LIST_ITEM = /^([-*+]|\d{1,9}[.)])([ \t]{1,4}|$)/u;
+const RULE = /^(=+|-+)[ \t]*$/u;
+
+/** The columns `line` is indented by, and the rest of it. */
+function indented(line: string): { readonly indent: number; readonly rest: string } {
+  const leading = /^[ \t]*/u.exec(line)?.[0] ?? "";
+  return { indent: width(leading), rest: line.slice(leading.length) };
+}
 
 /** The columns `indent` spans, with a tab running to the next multiple of four. */
 function width(indent: string): number {
@@ -206,36 +220,26 @@ function width(indent: string): number {
   for (const character of indent) columns = character === "\t" ? columns + 4 - (columns % 4) : columns + 1;
   return columns;
 }
-const RULE = /^\s{0,3}(=+|-+)\s*$/u;
 
-type Heading = { readonly depth: number; readonly text: string; readonly underlined: boolean };
-
-function atxHeading(line: string): Heading | null {
-  const heading = /^\s{0,3}(#{1,6})(?:\s+(.*?))?\s*(?:\s#+)?\s*$/u.exec(line);
+/** The heading `rest`, a line without its indent, is, if it is a `#` line. */
+function atxHeading(rest: string): Heading | null {
+  const heading = /^(#{1,6})(?:[ \t]+(.*?))?[ \t]*(?:[ \t]#+)?[ \t]*$/u.exec(rest);
   if (heading === null) return null;
-  return { depth: (heading[1] ?? "").length, text: heading[2] ?? "", underlined: false };
+  return { depth: (heading[1] ?? "").length, text: heading[2] ?? "" };
 }
 
-/** The heading `line` makes of the `paragraph` above it, where `line` is a rule of `=` or `-`. */
-function underlined(line: string, paragraph: readonly string[]): Heading | null {
-  const rule = RULE.exec(line)?.[1];
-  if (rule === undefined) return null;
-  const text = paragraph.map((above) => above.trim()).join(" ");
-  return { depth: rule.startsWith("=") ? 1 : 2, text, underlined: true };
-}
-
-/** The marker `line` opens a fenced block with, or `null`. A backtick marker takes no backtick after it. */
-function opensFence(line: string): string | null {
-  const opened = /^\s{0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+/** The marker `rest`, a line without its indent, opens a fenced block with, or `null`. A backtick marker takes no backtick after it. */
+function opensFence(rest: string): string | null {
+  const opened = /^(`{3,}|~{3,})(.*)$/u.exec(rest);
   if (opened === null) return null;
   const marker = opened[1] ?? "";
   if (marker.startsWith("`") && (opened[2] ?? "").includes("`")) return null;
   return marker;
 }
 
-/** Whether `line` closes the block `fence` opened: the same marker, at least as long, and nothing after it. */
-function closesFence(line: string, fence: string): boolean {
-  const marker = /^\s{0,3}(`{3,}|~{3,})\s*$/u.exec(line)?.[1];
+/** Whether `rest`, a line without its indent, closes the block `fence` opened: the same marker, at least as long, and nothing after it. */
+function closesFence(rest: string, fence: string): boolean {
+  const marker = /^(`{3,}|~{3,})[ \t]*$/u.exec(rest)?.[1];
   return marker !== undefined && marker[0] === fence[0] && marker.length >= fence.length;
 }
 
