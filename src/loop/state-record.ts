@@ -11,6 +11,7 @@
  */
 
 import { isHerdrWorkspace } from "../sessions/herdr.ts";
+import { isHerdrCoreTerminal, type HerdrCoreTerminal } from "../sessions/herdr-core.ts";
 import type { ProcessIdentity } from "../sessions/process.ts";
 
 /**
@@ -34,12 +35,12 @@ export type Owner = {
   readonly messagingSocket?: string;
 };
 
-export type Backend = "herdr" | "tmux" | "detached";
+export type Backend = "herdr-core" | "herdr" | "tmux" | "detached";
 
 /** Where the reviewer runs or ran. */
 export type ReviewerPlace = {
   readonly backend: Backend;
-  /** The Herdr pane or tmux window. A detached reviewer has none. */
+  /** The herdr-core terminal, Herdr pane or tmux window. A detached reviewer has none. */
   readonly pane?: string;
 };
 
@@ -100,6 +101,8 @@ type Shared = StateKey & {
   readonly owner?: Owner;
   /** The Herdr workspace the trigger ran in, where it ran in one. The reviewer's tab opens there. */
   readonly herdrWorkspace?: string;
+  /** The herdr-core terminal the trigger ran in, where it ran in one. The reviewer's terminal is started under it. */
+  readonly herdrCore?: HerdrCoreTerminal;
 };
 
 export type StateRecord = Shared &
@@ -207,11 +210,16 @@ export function recordFrom(entry: unknown): ReadRecord {
   if (workspace !== undefined && !(typeof workspace === "string" && isHerdrWorkspace(workspace))) {
     return { problem: `has "herdrWorkspace" as ${render(workspace)} rather than a Herdr workspace id` };
   }
+  const core = entry["herdrCore"];
+  if (core !== undefined && !isCoreTerminal(core)) {
+    return { problem: `has "herdrCore" as ${render(core)} rather than a herdr-core terminal and its socket` };
+  }
   const shared: Shared = {
     head,
     activity,
     ...(owner.owner === undefined ? {} : { owner: owner.owner }),
     ...(workspace === undefined ? {} : { herdrWorkspace: workspace }),
+    ...(core === undefined ? {} : { herdrCore: { terminal: core.terminal, socket: core.socket } }),
   };
 
   const status = entry["status"];
@@ -320,12 +328,19 @@ function startedRoundFrom(found: unknown): ReadStartedRound {
   return { round: { number } };
 }
 
+/** Whether `found` names a terminal on its own core, and an absolute socket path to reach that core on. */
+function isCoreTerminal(found: unknown): found is HerdrCoreTerminal {
+  if (!isObject(found)) return false;
+  const { terminal, socket } = found;
+  return typeof terminal === "string" && isHerdrCoreTerminal(terminal) && typeof socket === "string" && socket.startsWith("/");
+}
+
 type ReadPlace = { readonly place: ReviewerPlace } | { readonly problem: string };
 
 function placeFrom(found: unknown, field: string): ReadPlace {
   if (!isObject(found)) return { problem: `has "${field}" as ${render(found)}` };
   const backend = found["backend"];
-  if (backend !== "herdr" && backend !== "tmux" && backend !== "detached") {
+  if (backend !== "herdr-core" && backend !== "herdr" && backend !== "tmux" && backend !== "detached") {
     return { problem: `has "${field}.backend" as ${render(backend)}` };
   }
   const pane = found["pane"];

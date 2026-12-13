@@ -21,6 +21,7 @@ import type { Readable } from "node:stream";
 
 import type { ChildProcessHandle } from "../sessions/child.ts";
 import { closeHerdrPane, insideHerdr } from "../sessions/herdr.ts";
+import { closeHerdrCoreTerminal, type HerdrCoreTerminal } from "../sessions/herdr-core.ts";
 import { identityOf } from "../sessions/process.ts";
 import { startSession, type Backends, type LeftOpen, type Refusal, type SessionPlace } from "../sessions/session.ts";
 import { closeWindow, windowProcess, type Environment } from "../sessions/tmux.ts";
@@ -122,6 +123,8 @@ export type Sessions = {
   readonly name: string;
   /** The Herdr workspace the tab opens in. Without one, Herdr uses the focused workspace. */
   readonly workspace?: string;
+  /** The coding agent's herdr-core terminal, which the reviewer is started under before any other place. */
+  readonly herdrCore?: HerdrCoreTerminal;
   /**
    * Told where each reviewer started, as soon as it has, with the moment its
    * bound runs out in whole seconds since the epoch, unless the machine sleeps.
@@ -423,7 +426,8 @@ async function attempt(
     return unstartable(`${detached.command} was built to run in a terminal, and was asked for a line to run without one`);
   }
   // Asked for only where a pane may open, so an adapter builds no line that nothing could run.
-  const inPane = offersPane(sessions.environment) ? adapter.argv({ ...invocation, terminal: "pane" }) : detached;
+  const inPane =
+    sessions.herdrCore !== undefined || offersPane(sessions.environment) ? adapter.argv({ ...invocation, terminal: "pane" }) : detached;
   const unprepared = emptied(invocation.reportsFile);
   if (unprepared !== null) return unstartable(unprepared);
   // A file an earlier attempt left would be read as what this one said.
@@ -439,6 +443,7 @@ async function attempt(
       withoutTerminal: { program: detached.command, arguments: detached.args },
       startsWithinMs: STARTS_MS,
       ...(sessions.workspace === undefined ? {} : { workspace: sessions.workspace }),
+      ...(sessions.herdrCore === undefined ? {} : { herdrCore: sessions.herdrCore }),
       // The round's own last, so the command line cannot hand the reviewer a token.
       variables: { ...detached.environment, ...inPane.environment, ...variables },
     },
@@ -1023,7 +1028,8 @@ function discard(stream: Readable): void {
  * confirmed closed. A child has no pane.
  *
  * tmux has closed a window whose command exited, and the close then finds it
- * gone. Herdr returns a pane to its shell instead, so its close is what removes it.
+ * gone. Herdr returns a pane to its shell instead, and herdr-core keeps a
+ * finished terminal until it is removed, so their close is what removes it.
  */
 function closePlace(place: SessionPlace, environment: Environment): string | undefined {
   if (place.backend === "child") return undefined;
@@ -1036,8 +1042,8 @@ function closePlace(place: SessionPlace, environment: Environment): string | und
  *
  * tmux closes a window with one `SIGHUP`, which a command may ignore, so the
  * window's command is found from tmux and its group signalled before the window
- * is closed. Herdr's own close kills the pane's process and its group, even
- * where it ignores `SIGHUP`, so a Herdr pane has nothing to stop here.
+ * is closed. Herdr's and herdr-core's own closes kill the process and its group,
+ * even where it ignores `SIGHUP`, so they have nothing to stop here.
  */
 async function stopFailedStart(left: LeftOpen | undefined, environment: Environment): Promise<void> {
   const pid = left?.backend === "tmux" ? windowProcess(left.window, environment, SESSION_BOUND_MS) : undefined;
@@ -1051,6 +1057,10 @@ async function stopFailedStart(left: LeftOpen | undefined, environment: Environm
 }
 
 function closeLeftOpen(left: LeftOpen, environment: Environment): string | undefined {
+  if (left.backend === "herdr-core") {
+    const closed = closeHerdrCoreTerminal(left, SESSION_BOUND_MS);
+    return closed.outcome === "closed" ? undefined : `its terminal ${left.terminal} could not be closed: ${closed.reason}`;
+  }
   if (left.backend === "herdr") {
     const closed = closeHerdrPane(left.pane, { environment, boundMs: SESSION_BOUND_MS });
     return closed.outcome === "closed" ? undefined : `its pane ${left.pane} could not be closed: ${closed.reason}`;

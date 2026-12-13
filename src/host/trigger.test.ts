@@ -294,6 +294,15 @@ test("a workspace id Herdr would not give is not recorded, so the record still r
   }
 });
 
+test("#998: a trigger in a herdr-core terminal records the terminal and its core's socket", async () => {
+  await withFixture((fixture) => {
+    const socket = "/Users/someone/.local/state/herdr-core/default/default.sock";
+    decided(trigger(request(fixture, { environment: { HC_TERMINAL_ID: "t3", HC_TERMINAL_SOCKET: socket, HC_SCOPE: "5023-77b4" } })));
+
+    assert.deepEqual(records(fixture.episode), [{ head: HEAD, activity: null, herdrCore: { terminal: "t3", socket }, status: "queued" }]);
+  });
+});
+
 test("threads that could not be listed fail the trigger and queue nothing", async () => {
   await withFixture((fixture) => {
     writeFileSync(join(fixture.bin, "graphql.out"), "", "utf8");

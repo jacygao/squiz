@@ -163,6 +163,42 @@ const everyState: readonly StateRecord[] = [
   },
 ];
 
+const coreSocket = "/Users/someone/.local/state/herdr-core/default/default.sock";
+
+test("#998: a state queued from a herdr-core terminal reads back with the terminal and its core's socket", () => {
+  const record: StateRecord = { head, activity: null, status: "queued", herdrCore: { terminal: "t3", socket: coreSocket } };
+  assert.deepEqual(recordFrom(JSON.parse(JSON.stringify(record))), { record });
+});
+
+test("#998: a round whose reviewer ran in a herdr-core terminal reads back naming it", () => {
+  const records: readonly StateRecord[] = [
+    {
+      head,
+      activity: null,
+      status: "reviewing",
+      host: { pid: 4012, startedAt: 1_791_000_000 },
+      round: { number: 3 },
+      herdrCore: { terminal: "t1b", socket: coreSocket },
+      reviewer: {
+        backend: "herdr-core",
+        pane: "t9",
+        process: { pid: 4102, startedAt: 1_791_000_005 },
+        boundEndsAt: 1_791_000_485,
+        snapshot: "/tmp/squiz-501/5e1f0c2a9b3d7e64-41/rounds/3/tree",
+      },
+    },
+    {
+      head,
+      activity: null,
+      status: "reviewed",
+      result: "clean, episode open",
+      round: { number: 3, startedAt: 1_791_000_000, endedAt: 1_791_000_160, reviewer: { backend: "herdr-core", pane: "t9" } },
+      newFindings: 0,
+    },
+  ];
+  for (const record of records) assert.deepEqual(recordFrom(JSON.parse(JSON.stringify(record))), { record });
+});
+
 function roundShape(round: FinishedRound | undefined): string {
   if (round === undefined) return "with no round";
   return round.reviewer === undefined ? "with no reviewer" : `by a ${round.reviewer.backend} reviewer`;
@@ -204,6 +240,13 @@ const malformed: readonly [string, unknown][] = [
   ["a Herdr workspace that is not Herdr's shape", { head, activity: null, status: "queued", herdrWorkspace: "--focus" }],
   ["a Herdr workspace naming a pane", { head, activity: null, status: "queued", herdrWorkspace: "w1:p2" }],
   ["a Herdr workspace longer than Herdr's ids", { head, activity: null, status: "queued", herdrWorkspace: "w1234567890" }],
+  // The round host sends both to herdr-core, as the reviewer's parent and the socket to reach it on.
+  ["a herdr-core terminal that is not an object", { head, activity: null, status: "queued", herdrCore: "t3" }],
+  ["a herdr-core terminal with no socket", { head, activity: null, status: "queued", herdrCore: { terminal: "t3" } }],
+  ["a herdr-core terminal not of herdr-core's shape", { head, activity: null, status: "queued", herdrCore: { terminal: "--no-parent", socket: "/s.sock" } }],
+  ["a herdr-core terminal on another machine", { head, activity: null, status: "queued", herdrCore: { terminal: "vps/t3", socket: "/s.sock" } }],
+  ["a herdr-core socket that is not an absolute path", { head, activity: null, status: "queued", herdrCore: { terminal: "t3", socket: "s.sock" } }],
+  ["an empty herdr-core socket", { head, activity: null, status: "queued", herdrCore: { terminal: "t3", socket: "" } }],
   ["a reviewing record with no host", { head, activity: null, status: "reviewing", round: { number: 1 } }],
   ["a host with no start time", { head, activity: null, status: "reviewing", host: { pid: 4012 }, round: { number: 1 } }],
   ["a host whose pid is zero", { head, activity: null, status: "reviewing", host: { pid: 0, startedAt: 1 }, round: { number: 1 } }],
